@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "schemaDriftEventForm",
+    "modelType": "form",
+    "name": "Schema Drift Event",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Analyze Impact",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "analyze",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Impacted Table / Dataset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Breaking (Column Dropped / Type Changed)",
+                "value": "breaking"
+              },
+              {
+                "text": "Additive (New Column)",
+                "value": "additive"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "driftType",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Drift Severity",
+          "size": 12,
+          "type": "select",
+          "value": "{{driftType}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "driftDetails",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Schema Diff Details",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{driftDetails}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

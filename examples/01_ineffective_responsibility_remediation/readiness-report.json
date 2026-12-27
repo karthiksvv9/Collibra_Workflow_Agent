@@ -1,0 +1,92 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [
+    "escalationProcess"
+  ],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000005040",
+      "id": "mandatoryRoleId",
+      "name": "Mandatory Governance Role UUID",
+      "type": "string"
+    },
+    {
+      "default": "true",
+      "id": "includeInherited",
+      "name": "Include Inherited Responsibilities",
+      "type": "string"
+    },
+    {
+      "default": "Asset",
+      "id": "targetResourceTypeName",
+      "name": "Target Resource Type (Asset, Domain, Community)",
+      "type": "string"
+    },
+    {
+      "default": "{role(Data Steward)}",
+      "id": "stewardUserExpression",
+      "name": "Data Steward Candidate Expression",
+      "type": "string"
+    },
+    {
+      "default": "{role(Community Manager)}",
+      "id": "communityManagerUserExpression",
+      "name": "Community Manager Candidate Expression",
+      "type": "string"
+    },
+    {
+      "default": "{role(Technical Steward)}",
+      "id": "technicalStewardUserExpression",
+      "name": "Technical Steward Candidate Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "ineffectiveResponsibilityRemediation.zip",
+  "form_count": 5,
+  "process_count": 1,
+  "process_id": "ineffectiveResponsibilityRemediation",
+  "process_name": "Ineffective Responsibility Remediation",
+  "ready": true,
+  "script_count": 6,
+  "script_results": {
+    "log_no_action_audit": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "prepare_owner_acceptance": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "reassign_responsibility": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "record_audit_and_notify": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "remove_ineffective_responsibilities": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_ineffective_responsibilities": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

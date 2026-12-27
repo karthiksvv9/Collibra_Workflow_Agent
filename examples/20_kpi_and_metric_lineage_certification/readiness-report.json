@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000005009",
+      "id": "approvedStatusId",
+      "name": "Approved Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "formulaAttributeTypeId",
+      "name": "Formula Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Owner)}",
+      "id": "kpiOwnerUserExpression",
+      "name": "Finance/BI Owner Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "kpiMetricLineageCertification.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "kpiMetricLineageCertification",
+  "process_name": "Executive KPI & Metric Lineage Certification",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "stamp_gold_kpi": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "verify_kpi_lineage": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

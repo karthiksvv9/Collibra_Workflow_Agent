@@ -1,0 +1,91 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "tagMergeProposalForm",
+    "modelType": "form",
+    "name": "Propose Tag Merge / Standardization",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Tag Merge",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "fromTagId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Deprecated / Synonym Tag UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{fromTagId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "toTagId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Standard Canonical Tag UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{toTagId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "mergeRationale",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Standardization Rationale",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{mergeRationale}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

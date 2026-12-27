@@ -1,0 +1,42 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000030001",
+      "id": "defaultDomainTypeId",
+      "name": "Domain Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000005040",
+      "id": "stewardRoleId",
+      "name": "Data Steward Role UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Community Manager)}",
+      "id": "architectUserExpression",
+      "name": "Architect Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "domainCommunityOnboarding.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "domainCommunityOnboarding",
+  "process_name": "Domain & Sub-Community Onboarding",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "provision_domain": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

@@ -1,0 +1,93 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "dqBreachIntakeForm",
+    "modelType": "form",
+    "name": "Data Quality Validation Trigger",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Run Validation & Triage",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "run",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Asset UUID to Validate",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "95",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "dqThresholdPct",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Minimum Quality Score (%)",
+          "size": 12,
+          "type": "text",
+          "value": "{{dqThresholdPct}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "88",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "observedScorePct",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Observed Quality Score (%)",
+          "size": 12,
+          "type": "text",
+          "value": "{{observedScorePct}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

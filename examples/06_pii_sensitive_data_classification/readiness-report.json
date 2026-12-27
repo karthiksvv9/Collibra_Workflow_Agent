@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "classificationAttributeTypeId",
+      "name": "Classification Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000005009",
+      "id": "approvedStatusId",
+      "name": "Approved Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Privacy Steward)}",
+      "id": "privacyOfficerUserExpression",
+      "name": "Privacy Officer Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "piiSensitiveDataClassification.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "piiSensitiveDataClassification",
+  "process_name": "PII & Sensitive Data Classification Governance",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "apply_pii_tags": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "log_pii_rejection": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

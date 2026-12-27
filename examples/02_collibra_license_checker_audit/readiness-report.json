@@ -1,0 +1,54 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "100",
+      "id": "authorSeatQuota",
+      "name": "Author License Seat Quota",
+      "type": "string"
+    },
+    {
+      "default": "85",
+      "id": "utilizationWarnPct",
+      "name": "Utilization Warning Percent",
+      "type": "string"
+    },
+    {
+      "default": "{role(Sysadmin)}",
+      "id": "licenseOwnerUserExpression",
+      "name": "License Owner Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "collibraLicenseCheckerAudit.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "collibraLicenseCheckerAudit",
+  "process_name": "Collibra License Checker & Compliance Audit",
+  "ready": true,
+  "script_count": 3,
+  "script_results": {
+    "apply_rightsize": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "notify_license_report": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_licenses": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

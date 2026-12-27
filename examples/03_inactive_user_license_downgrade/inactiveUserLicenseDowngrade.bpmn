@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="inactiveUserLicenseDowngrade_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="inactiveUserLicenseDowngrade_collaboration">
+    <bpmn:participant id="inactiveUserLicenseDowngrade_pool" name="Rarely Visiting User License Downgrade" processRef="inactiveUserLicenseDowngrade" />
+  </bpmn:collaboration>
+  <bpmn:process id="inactiveUserLicenseDowngrade" name="Rarely Visiting User License Downgrade" isExecutable="true">
+    <bpmn:documentation>Identifies rarely visiting Collibra AUTHOR users via ActivityStreamApi, confirms usage, and downgrades to CONSUMER via UserApi.changeUser.</bpmn:documentation>
+    <bpmn:laneSet id="inactiveUserLicenseDowngrade_lanes">
+      <bpmn:lane id="lane_License_Administrator" name="License Administrator">
+        <bpmn:flowNodeRef>start_inactive_scan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_no_inactive</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_exempted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_downgraded</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Inactive_User" name="Inactive User">
+        <bpmn:flowNodeRef>confirm_with_user</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_user_choice</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_User_Manager_Steward" name="User Manager / Steward">
+        <bpmn:flowNodeRef>admin_approval</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_admin_decision</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_rarely_visiting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_candidates_found</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>execute_downgrade</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_inactive_scan" name="Start rarely-visiting license scan" flowable:initiator="startUser" flowable:formKey="inactiveLicenseScanForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="inactivityThresholdDays" name="Inactivity Window Days" type="string" readable="false" default="60" />
+        <flowable:formProperty id="minActivitiesRequired" name="Minimum Activities Threshold" type="string" readable="false" default="3" />
+        <flowable:formProperty id="licenseAdminUserExpression" name="License Admin Candidate Expression" type="string" readable="false" default="{role(Sysadmin)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_rarely_visiting" name="Find rarely visiting AUTHOR users" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.activitystream.FindActivitiesRequest
+import com.collibra.dgc.core.api.dto.user.FindUsersRequest
+import com.collibra.dgc.core.api.model.user.LicenseType
+
+int days = Integer.parseInt((execution.getVariable("inactivityThresholdDays") ?: "60").toString())
+int minActs = Integer.parseInt((execution.getVariable("minActivitiesRequired") ?: "3").toString())
+long cutoffMillis = System.currentTimeMillis() - (days * 24L * 60L * 60L * 1000L)
+
+def allUsers = userApi.findUsers(FindUsersRequest.builder().includeDisabled(false).limit(1000).build()).getResults() ?: []
+def rarelyVisitingIds = []
+def rarelyVisitingNames = []
+
+allUsers.each { u ->
+    def effective = userApi.getUserEffectiveLicenseType(u.getId())
+    if (effective != LicenseType.AUTHOR) {
+        return
+    }
+    def acts = activityStreamApi.getActivities(FindActivitiesRequest.builder()
+        .performedByUserId(u.getId())
+        .startDate(cutoffMillis)
+        .limit(minActs + 1)
+        .build()).getResults() ?: []
+    if (acts.size() < minActs) {
+        rarelyVisitingIds.add(u.getId().toString())
+        rarelyVisitingNames.add((u.getUserName() ?: u.getId().toString()) + " (" + acts.size() + " actions in " + days + "d)")
+    }
+}
+
+boolean candidatesFound = !rarelyVisitingIds.isEmpty()
+execution.setVariable("rarelyVisitingUserIds", rarelyVisitingIds.join(","))
+execution.setVariable("rarelyVisitingCount", rarelyVisitingIds.size())
+execution.setVariable("inactivitySummary", candidatesFound ? ("Rarely visiting AUTHOR users: " + rarelyVisitingNames.join("; ")) : "All AUTHOR users meet activity threshold.")
+execution.setVariable("downgradeCandidatesFound", candidatesFound)
+if (candidatesFound) {
+    def firstUser = userApi.getUser(string2Uuid(rarelyVisitingIds[0]))
+    String uname = firstUser ? firstUser.getUserName() : "admin"
+    execution.setVariable("targetInactiveUserExpression", "{user(" + uname + ")}")
+}
+loggerApi.info("Inactive user license scan found " + rarelyVisitingIds.size() + " rarely visiting AUTHOR user(s).")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_candidates_found" name="Inactive AUTHORs found?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="confirm_with_user" name="User confirms license need" flowable:formKey="userRetainLicenseForm" flowable:candidateUsers="${targetInactiveUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_user_choice" name="User wants to keep?" default="f7">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="admin_approval" name="License admin reviews justification" flowable:formKey="licenseAdminApprovalForm" flowable:candidateUsers="${licenseAdminUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_admin_decision" name="Downgrade or exempt?" default="f10">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="execute_downgrade" name="Downgrade to CONSUMER / disable" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:incoming>f10</bpmn:incoming>
+      <bpmn:outgoing>f11</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.user.ChangeUserRequest
+import com.collibra.dgc.core.api.model.user.LicenseType
+
+String idsCsv = (execution.getVariable("rarelyVisitingUserIds") ?: "") as String
+String action = (execution.getVariable("adminDowngradeDecision") ?: "downgrade_consumer") as String
+int processed = 0
+idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.each { uid ->
+    def builder = ChangeUserRequest.builder().id(string2Uuid(uid))
+    if ("disable_user".equalsIgnoreCase(action)) {
+        builder.enabled(false)
+    } else {
+        builder.licenseType(LicenseType.CONSUMER)
+    }
+    userApi.changeUser(builder.build())
+    processed++
+}
+execution.setVariable("processedLicenseUsers", processed)
+execution.setVariable("downgradeApplied", true)
+def recipients = users.getUserIds((execution.getVariable("licenseAdminUserExpression") ?: "{role(Sysadmin)}") as String)
+if (recipients && !recipients.isEmpty()) {
+    mail.sendMails(recipients, "workflow-notification", null, execution)
+}
+loggerApi.info("Applied license action '" + action + "' to " + processed + " rarely visiting user(s).")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_no_inactive" name="All users active">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_exempted" name="Exemption granted">
+      <bpmn:incoming>f9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_downgraded" name="License downgraded">
+      <bpmn:incoming>f11</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_inactive_scan" targetRef="scan_rarely_visiting" />
+    <bpmn:sequenceFlow id="f2" sourceRef="scan_rarely_visiting" targetRef="gw_candidates_found" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_candidates_found" targetRef="confirm_with_user" name="Inactive users found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${downgradeCandidatesFound == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_candidates_found" targetRef="end_no_inactive" name="None found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${downgradeCandidatesFound != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="confirm_with_user" targetRef="gw_user_choice" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_user_choice" targetRef="admin_approval" name="Requests retention">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${userRetentionChoice == 'keep_author'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_user_choice" targetRef="execute_downgrade" name="Agrees to downgrade">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${userRetentionChoice != 'keep_author'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="admin_approval" targetRef="gw_admin_decision" />
+    <bpmn:sequenceFlow id="f9" sourceRef="gw_admin_decision" targetRef="end_exempted" name="Exempt">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${adminDowngradeDecision == 'grant_exemption'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f10" sourceRef="gw_admin_decision" targetRef="execute_downgrade" name="Downgrade / Disable">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${adminDowngradeDecision != 'grant_exemption'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f11" sourceRef="execute_downgrade" targetRef="end_downgraded" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="inactiveUserLicenseDowngrade_diagram">
+    <bpmndi:BPMNPlane id="inactiveUserLicenseDowngrade_plane" bpmnElement="inactiveUserLicenseDowngrade_collaboration">
+      <bpmndi:BPMNShape id="inactiveUserLicenseDowngrade_pool_di" bpmnElement="inactiveUserLicenseDowngrade_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1950" height="800" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_License_Administrator_di" bpmnElement="lane_License_Administrator" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1920" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Inactive_User_di" bpmnElement="lane_Inactive_User" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1920" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_User_Manager_Steward_di" bpmnElement="lane_User_Manager_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1920" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="550" width="1920" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_inactive_scan_di" bpmnElement="start_inactive_scan">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_rarely_visiting_di" bpmnElement="scan_rarely_visiting">
+        <dc:Bounds x="250" y="620" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_candidates_found_di" bpmnElement="gw_candidates_found">
+        <dc:Bounds x="480" y="635" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="confirm_with_user_di" bpmnElement="confirm_with_user">
+        <dc:Bounds x="650" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_user_choice_di" bpmnElement="gw_user_choice">
+        <dc:Bounds x="870" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="admin_approval_di" bpmnElement="admin_approval">
+        <dc:Bounds x="1040" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_admin_decision_di" bpmnElement="gw_admin_decision">
+        <dc:Bounds x="1260" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="execute_downgrade_di" bpmnElement="execute_downgrade">
+        <dc:Bounds x="1440" y="620" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_no_inactive_di" bpmnElement="end_no_inactive">
+        <dc:Bounds x="650" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_exempted_di" bpmnElement="end_exempted">
+        <dc:Bounds x="1440" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_downgraded_di" bpmnElement="end_downgraded">
+        <dc:Bounds x="1670" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="380" />
+        <di:waypoint x="314" y="380" />
+        <di:waypoint x="314" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="660" />
+        <di:waypoint x="480" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="505" y="635" />
+        <di:waypoint x="505" y="498" />
+        <di:waypoint x="714" y="498" />
+        <di:waypoint x="714" y="360" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="635" />
+        <di:waypoint x="505" y="388" />
+        <di:waypoint x="668" y="388" />
+        <di:waypoint x="668" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="778" y="320" />
+        <di:waypoint x="870" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="920" y="320" />
+        <di:waypoint x="980" y="320" />
+        <di:waypoint x="980" y="490" />
+        <di:waypoint x="1040" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="920" y="320" />
+        <di:waypoint x="1180" y="320" />
+        <di:waypoint x="1180" y="660" />
+        <di:waypoint x="1440" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1168" y="490" />
+        <di:waypoint x="1260" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="1285" y="465" />
+        <di:waypoint x="1285" y="303" />
+        <di:waypoint x="1458" y="303" />
+        <di:waypoint x="1458" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10">
+        <di:waypoint x="1310" y="490" />
+        <di:waypoint x="1375" y="490" />
+        <di:waypoint x="1375" y="660" />
+        <di:waypoint x="1440" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11">
+        <di:waypoint x="1504" y="620" />
+        <di:waypoint x="1504" y="380" />
+        <di:waypoint x="1688" y="380" />
+        <di:waypoint x="1688" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

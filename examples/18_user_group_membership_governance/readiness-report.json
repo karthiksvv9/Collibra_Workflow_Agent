@@ -1,0 +1,30 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "{role(Sysadmin)}",
+      "id": "groupOwnerUserExpression",
+      "name": "Group Owner Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "userGroupMembershipGovernance.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "userGroupMembershipGovernance",
+  "process_name": "User Group Membership Provisioning & Removal",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "apply_group_change": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

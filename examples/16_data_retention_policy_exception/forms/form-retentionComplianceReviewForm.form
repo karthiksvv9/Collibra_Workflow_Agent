@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "retentionComplianceReviewForm",
+    "modelType": "form",
+    "name": "Legal & Compliance Exception Review",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Ruling",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Grant Time-Bound Exception",
+                "value": "approve"
+              },
+              {
+                "text": "Deny Exception",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "complianceDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{complianceDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "compensatingControls",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Required Controls & Purge Deadline",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{compensatingControls}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

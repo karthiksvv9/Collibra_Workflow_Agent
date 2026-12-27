@@ -1,0 +1,94 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "assignOrphanOwnerForm",
+    "modelType": "form",
+    "name": "Assign Owner to Orphaned Assets",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Assign Owner",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "assign",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "orphanAssetsSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Assets Missing Owner",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{orphanAssetsSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-user",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "assignedOwnerId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Select Active Owner",
+          "size": 12,
+          "type": "user",
+          "value": "{{assignedOwnerId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assignmentNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Assignment Justification",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{assignmentNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

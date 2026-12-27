@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="automaticPeriodicReviewTrigger_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="automaticPeriodicReviewTrigger_collaboration">
+    <bpmn:participant id="automaticPeriodicReviewTrigger_pool" name="Automatic Periodic Asset Review Trigger" processRef="automaticPeriodicReviewTrigger" />
+  </bpmn:collaboration>
+  <bpmn:process id="automaticPeriodicReviewTrigger" name="Automatic Periodic Asset Review Trigger" isExecutable="true">
+    <bpmn:documentation>Detects assets past their certification cycle, transitions them to Under Review, optionally starts downstream approval instances via WorkflowInstanceApi, and records recertification evidence.</bpmn:documentation>
+    <bpmn:laneSet id="automaticPeriodicReviewTrigger_lanes">
+      <bpmn:lane id="lane_Governance_Scheduler" name="Governance Scheduler">
+        <bpmn:flowNodeRef>start_auto_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_none_due</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_reviewed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Data_Steward" name="Data Steward">
+        <bpmn:flowNodeRef>steward_recertify</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_stale_assets</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_overdue_found</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>trigger_review_status</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>finalize_recertification</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_auto_review" name="Start periodic review sweep" flowable:initiator="startUser" flowable:formKey="periodicReviewConfigForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="reviewCycleDays" name="Review Cycle Days" type="string" readable="false" default="180" />
+        <flowable:formProperty id="underReviewStatusId" name="Under Review Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005020" />
+        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005009" />
+        <flowable:formProperty id="lastReviewDateAttributeTypeId" name="Last Review Audit Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="stewardUserExpression" name="Steward Candidate Expression" type="string" readable="false" default="{role(Data Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_stale_assets" name="Find assets due for review" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.FindAssetsRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.FindAttributesRequest
+
+String domainIdRaw = (execution.getVariable("domainId") ?: "") as String
+int cycleDays = Integer.parseInt((execution.getVariable("reviewCycleDays") ?: "180").toString())
+String lastReviewAttrType = (execution.getVariable("lastReviewDateAttributeTypeId") ?: "") as String
+long expiryCutoff = System.currentTimeMillis() - (cycleDays * 24L * 60L * 60L * 1000L)
+
+def assets = assetApi.findAssets(FindAssetsRequest.builder()
+    .domainId(string2Uuid(domainIdRaw.trim()))
+    .limit(500)
+    .build()).getResults() ?: []
+
+def overdueIds = []
+def overdueNames = []
+assets.each { asset ->
+    boolean due = true
+    if (lastReviewAttrType.trim()) {
+        def attrs = attributeApi.findAttributes(FindAttributesRequest.builder()
+            .assetId(asset.getId())
+            .typeIds([string2Uuid(lastReviewAttrType.trim())])
+            .limit(5)
+            .build()).getResults() ?: []
+        if (!attrs.isEmpty() && attrs[0].getLastModifiedOn() != null && attrs[0].getLastModifiedOn() > expiryCutoff) {
+            due = false
+        }
+    } else if (asset.getLastModifiedOn() != null && asset.getLastModifiedOn() > expiryCutoff) {
+        due = false
+    }
+    if (due) {
+        overdueIds.add(asset.getId().toString())
+        overdueNames.add(asset.getName() + " (" + asset.getId() + ")")
+    }
+}
+
+execution.setVariable("overdueAssetIds", overdueIds.join(","))
+execution.setVariable("overdueAssetCount", overdueIds.size())
+execution.setVariable("overdueAssetsSummary", overdueNames.isEmpty() ? "No assets overdue for review." : overdueNames.join("; "))
+execution.setVariable("overdueReviewsFound", !overdueIds.isEmpty())
+loggerApi.info("Automatic Review Trigger scanned domain " + domainIdRaw + ": overdue=" + overdueIds.size())]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_overdue_found" name="Overdue assets found?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="trigger_review_status" name="Set Under Review &amp; launch workflows" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.workflow.StartWorkflowInstancesRequest
+import com.collibra.dgc.core.api.model.workflow.WorkflowBusinessItemType
+
+String idsCsv = (execution.getVariable("overdueAssetIds") ?: "") as String
+String underReviewStatus = (execution.getVariable("underReviewStatusId") ?: "00000000-0000-0000-0000-000000005020") as String
+String wfDefId = (execution.getVariable("reviewWorkflowDefId") ?: "") as String
+
+def uuids = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+uuids.each { aid ->
+    assetApi.changeAsset(ChangeAssetRequest.builder()
+        .id(aid)
+        .statusId(string2Uuid(underReviewStatus.trim()))
+        .build())
+}
+if (wfDefId.trim() && !uuids.isEmpty()) {
+    workflowInstanceApi.startWorkflowInstances(StartWorkflowInstancesRequest.builder()
+        .workflowDefinitionId(string2Uuid(wfDefId.trim()))
+        .businessItemIds(uuids)
+        .businessItemType(WorkflowBusinessItemType.ASSET)
+        .sendNotification(true)
+        .build())
+    execution.setVariable("downstreamReviewWorkflowStarted", true)
+} else {
+    execution.setVariable("downstreamReviewWorkflowStarted", false)
+}
+loggerApi.info("Set " + uuids.size() + " overdue assets to Under Review.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="steward_recertify" name="Steward recertifies overdue assets" flowable:formKey="stewardRecertificationForm" flowable:candidateUsers="${stewardUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="finalize_recertification" name="Update status &amp; record review date" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+
+String idsCsv = (execution.getVariable("overdueAssetIds") ?: "") as String
+String decision = (execution.getVariable("recertificationDecision") ?: "recertify") as String
+String approvedStatus = (execution.getVariable("approvedStatusId") ?: "00000000-0000-0000-0000-000000005009") as String
+String attrTypeId = (execution.getVariable("lastReviewDateAttributeTypeId") ?: "") as String
+String notes = (execution.getVariable("reviewNotes") ?: "Periodic review completed.") as String
+
+def uuids = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+if ("recertify".equalsIgnoreCase(decision)) {
+    uuids.each { aid ->
+        assetApi.changeAsset(ChangeAssetRequest.builder()
+            .id(aid)
+            .statusId(string2Uuid(approvedStatus.trim()))
+            .build())
+        if (attrTypeId.trim()) {
+            attributeApi.addAttribute(AddAttributeRequest.builder()
+                .assetId(aid)
+                .typeId(string2Uuid(attrTypeId.trim()))
+                .value("Recertified on " + new Date().toString() + ": " + notes)
+                .build())
+        }
+    }
+}
+execution.setVariable("recertificationCompleted", true)
+loggerApi.info("Periodic review finalized with decision=" + decision + " for " + uuids.size() + " asset(s).")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_none_due" name="No assets overdue">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_reviewed" name="Periodic review completed">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_auto_review" targetRef="scan_stale_assets" />
+    <bpmn:sequenceFlow id="f2" sourceRef="scan_stale_assets" targetRef="gw_overdue_found" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_overdue_found" targetRef="trigger_review_status" name="Overdue found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${overdueReviewsFound == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_overdue_found" targetRef="end_none_due" name="All up to date">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${overdueReviewsFound != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="trigger_review_status" targetRef="steward_recertify" />
+    <bpmn:sequenceFlow id="f6" sourceRef="steward_recertify" targetRef="finalize_recertification" />
+    <bpmn:sequenceFlow id="f7" sourceRef="finalize_recertification" targetRef="end_reviewed" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="automaticPeriodicReviewTrigger_diagram">
+    <bpmndi:BPMNPlane id="automaticPeriodicReviewTrigger_plane" bpmnElement="automaticPeriodicReviewTrigger_collaboration">
+      <bpmndi:BPMNShape id="automaticPeriodicReviewTrigger_pool_di" bpmnElement="automaticPeriodicReviewTrigger_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1630" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Governance_Scheduler_di" bpmnElement="lane_Governance_Scheduler" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Steward_di" bpmnElement="lane_Data_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_auto_review_di" bpmnElement="start_auto_review">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_stale_assets_di" bpmnElement="scan_stale_assets">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_overdue_found_di" bpmnElement="gw_overdue_found">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="trigger_review_status_di" bpmnElement="trigger_review_status">
+        <dc:Bounds x="650" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_recertify_di" bpmnElement="steward_recertify">
+        <dc:Bounds x="890" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="finalize_recertification_di" bpmnElement="finalize_recertification">
+        <dc:Bounds x="1120" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_none_due_di" bpmnElement="end_none_due">
+        <dc:Bounds x="650" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_reviewed_di" bpmnElement="end_reviewed">
+        <dc:Bounds x="1350" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="650" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="668" y="303" />
+        <di:waypoint x="668" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="778" y="490" />
+        <di:waypoint x="834" y="490" />
+        <di:waypoint x="834" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="1018" y="320" />
+        <di:waypoint x="1069" y="320" />
+        <di:waypoint x="1069" y="490" />
+        <di:waypoint x="1120" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="1184" y="450" />
+        <di:waypoint x="1184" y="296" />
+        <di:waypoint x="1368" y="296" />
+        <di:waypoint x="1368" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

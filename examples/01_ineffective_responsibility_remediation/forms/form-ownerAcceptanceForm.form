@@ -1,0 +1,117 @@
+{
+  "metadata": {
+    "description": "Proposed replacement owner accepts or declines responsibility ownership.",
+    "flowableDesignVersion": 3110,
+    "key": "ownerAcceptanceForm",
+    "modelType": "form",
+    "name": "Proposed Owner Responsibility Acceptance",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Decline",
+      "navigationUrl": "",
+      "primary": false,
+      "value": "decline",
+      "visible": ""
+    },
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Accept",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "accept",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "ineffectiveSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Responsibility Context",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ineffectiveSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Accept Ownership",
+                "value": "accept"
+              },
+              {
+                "text": "Decline Ownership",
+                "value": "decline"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "ownerAcceptanceDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Acceptance Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{ownerAcceptanceDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "ownerComments",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Owner Comments",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ownerComments}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

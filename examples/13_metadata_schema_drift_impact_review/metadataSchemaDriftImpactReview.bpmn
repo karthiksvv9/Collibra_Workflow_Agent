@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="metadataSchemaDriftImpactReview_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="metadataSchemaDriftImpactReview_collaboration">
+    <bpmn:participant id="metadataSchemaDriftImpactReview_pool" name="Metadata Schema Drift Impact Review" processRef="metadataSchemaDriftImpactReview" />
+  </bpmn:collaboration>
+  <bpmn:process id="metadataSchemaDriftImpactReview" name="Metadata Schema Drift Impact Review" isExecutable="true">
+    <bpmn:documentation>Assesses breaking schema drift against downstream relations, emails stewards, and creates Blocking governance issues when needed.</bpmn:documentation>
+    <bpmn:laneSet id="metadataSchemaDriftImpactReview_lanes">
+      <bpmn:lane id="lane_Ingestion_CI_Trigger" name="Ingestion / CI Trigger">
+        <bpmn:flowNodeRef>start_drift</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_low_impact</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_accepted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_blocked</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Technical_Steward" name="Technical Steward">
+        <bpmn:flowNodeRef>steward_drift_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_drift_decision</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>analyze_drift</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_drift_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>open_drift_issue</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_drift" name="Schema drift detected" flowable:initiator="startUser" flowable:formKey="schemaDriftEventForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="issueTypeId" name="Issue Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000031001" />
+        <flowable:formProperty id="issueCommunityId" name="Issue Community UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000006001" />
+        <flowable:formProperty id="technicalStewardExpression" name="Technical Steward Expression" type="string" readable="false" default="{role(Technical Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="analyze_drift" name="Check downstream lineage &amp; alert" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.relation.FindRelationsRequest
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+def downstream = relationApi.findRelations(FindRelationsRequest.builder().sourceId(assetUuid).limit(300).build()).getResults() ?: []
+String driftType = (execution.getVariable("driftType") ?: "additive") as String
+boolean needsReview = "breaking".equalsIgnoreCase(driftType) || !downstream.isEmpty()
+execution.setVariable("downstreamImpactCount", downstream.size())
+execution.setVariable("driftReviewRequired", needsReview)
+def recipients = users.getUserIds((execution.getVariable("technicalStewardExpression") ?: "{role(Technical Steward)}") as String)
+if (needsReview && recipients && !recipients.isEmpty()) {
+    mail.sendMails(recipients, "workflow-notification", null, execution)
+}]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_drift_review" name="Review required?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="steward_drift_review" name="Technical steward reviews drift" flowable:formKey="driftResolutionForm" flowable:candidateUsers="${technicalStewardExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_drift_decision" name="Open blocker?" default="f7">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="open_drift_issue" name="Open Blocking schema issue" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.issue.AddIssueRequest
+
+def issue = issueApi.addIssue(AddIssueRequest.builder()
+    .name("Breaking Schema Drift Blocker - " + execution.getVariable("assetId"))
+    .description((execution.getVariable("driftDetails") ?: "") + " | " + (execution.getVariable("resolutionNotes") ?: ""))
+    .typeId(string2Uuid((execution.getVariable("issueTypeId") as String).trim()))
+    .responsibleCommunityId(string2Uuid((execution.getVariable("issueCommunityId") as String).trim()))
+    .priority("Blocking")
+    .build())
+execution.setVariable("driftBlockerIssueId", issue ? issue.getId().toString() : "")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_low_impact" name="Additive drift logged">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_accepted" name="Drift accepted">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_blocked" name="Blocker issue created">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_drift" targetRef="analyze_drift" />
+    <bpmn:sequenceFlow id="f2" sourceRef="analyze_drift" targetRef="gw_drift_review" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_drift_review" targetRef="steward_drift_review" name="Review required">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${driftReviewRequired == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_drift_review" targetRef="end_low_impact" name="Low impact">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${driftReviewRequired != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="steward_drift_review" targetRef="gw_drift_decision" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_drift_decision" targetRef="open_drift_issue" name="Block">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${driftResolution == 'open_blocker'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_drift_decision" targetRef="end_accepted" name="Accept">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${driftResolution != 'open_blocker'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="open_drift_issue" targetRef="end_blocked" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="metadataSchemaDriftImpactReview_diagram">
+    <bpmndi:BPMNPlane id="metadataSchemaDriftImpactReview_plane" bpmnElement="metadataSchemaDriftImpactReview_collaboration">
+      <bpmndi:BPMNShape id="metadataSchemaDriftImpactReview_pool_di" bpmnElement="metadataSchemaDriftImpactReview_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1570" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Ingestion_CI_Trigger_di" bpmnElement="lane_Ingestion_CI_Trigger" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1540" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Technical_Steward_di" bpmnElement="lane_Technical_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1540" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1540" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_drift_di" bpmnElement="start_drift">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="analyze_drift_di" bpmnElement="analyze_drift">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_drift_review_di" bpmnElement="gw_drift_review">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_drift_review_di" bpmnElement="steward_drift_review">
+        <dc:Bounds x="660" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_drift_decision_di" bpmnElement="gw_drift_decision">
+        <dc:Bounds x="890" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="open_drift_issue_di" bpmnElement="open_drift_issue">
+        <dc:Bounds x="1060" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_low_impact_di" bpmnElement="end_low_impact">
+        <dc:Bounds x="660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_accepted_di" bpmnElement="end_accepted">
+        <dc:Bounds x="1060" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_blocked_di" bpmnElement="end_blocked">
+        <dc:Bounds x="1290" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="595" y="490" />
+        <di:waypoint x="595" y="320" />
+        <di:waypoint x="660" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="678" y="303" />
+        <di:waypoint x="678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="788" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="940" y="320" />
+        <di:waypoint x="1000" y="320" />
+        <di:waypoint x="1000" y="490" />
+        <di:waypoint x="1060" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="915" y="295" />
+        <di:waypoint x="915" y="218" />
+        <di:waypoint x="1078" y="218" />
+        <di:waypoint x="1078" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1124" y="450" />
+        <di:waypoint x="1124" y="296" />
+        <di:waypoint x="1308" y="296" />
+        <di:waypoint x="1308" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

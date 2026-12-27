@@ -1,0 +1,116 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "domainOnboardForm",
+    "modelType": "form",
+    "name": "New Domain / Community Request",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Onboarding Request",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "parentCommunityId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Parent Community UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{parentCommunityId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "newDomainName",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Proposed Domain Name",
+          "size": 12,
+          "type": "text",
+          "value": "{{newDomainName}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "domainDescription",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Domain Scope & Purpose",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{domainDescription}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-user",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "initialStewardId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Initial Data Steward",
+          "size": 12,
+          "type": "user",
+          "value": "{{initialStewardId}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

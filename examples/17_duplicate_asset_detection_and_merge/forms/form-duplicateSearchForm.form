@@ -1,0 +1,69 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "duplicateSearchForm",
+    "modelType": "form",
+    "name": "Search Potential Duplicate Assets",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Scan Duplicates",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "scan",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Candidate Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "searchTerm",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Name / Keyword to Match",
+          "size": 12,
+          "type": "text",
+          "value": "{{searchTerm}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

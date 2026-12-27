@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="dataSharingAgreementApproval_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="dataSharingAgreementApproval_collaboration">
+    <bpmn:participant id="dataSharingAgreementApproval_pool" name="Data Sharing Agreement (DSA) Approval" processRef="dataSharingAgreementApproval" />
+  </bpmn:collaboration>
+  <bpmn:process id="dataSharingAgreementApproval" name="Data Sharing Agreement (DSA) Approval" isExecutable="true">
+    <bpmn:documentation>Two-stage Legal + Data Owner approval that registers a Data Sharing Agreement asset and links it to the source data product.</bpmn:documentation>
+    <bpmn:laneSet id="dataSharingAgreementApproval_lanes">
+      <bpmn:lane id="lane_Data_Consumer" name="Data Consumer">
+        <bpmn:flowNodeRef>start_dsa</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_dsa_active</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_dsa_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Legal_Privacy" name="Legal &amp; Privacy">
+        <bpmn:flowNodeRef>legal_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_legal</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Data_Owner" name="Data Owner">
+        <bpmn:flowNodeRef>owner_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_owner</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>create_dsa_asset</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_dsa" name="Request DSA" flowable:initiator="startUser" flowable:formKey="dsaIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="dsaDomainId" name="DSA Domain UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000006010" />
+        <flowable:formProperty id="dsaAssetTypeId" name="DSA Asset Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000031101" />
+        <flowable:formProperty id="governsRelationTypeId" name="Governs Relation Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000007004" />
+        <flowable:formProperty id="clausesAttributeTypeId" name="Clauses Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="legalUserExpression" name="Legal Reviewer Expression" type="string" readable="false" default="{role(Privacy Steward)}" />
+        <flowable:formProperty id="ownerUserExpression" name="Data Owner Expression" type="string" readable="false" default="{role(Owner)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="legal_review" name="Legal &amp; privacy review" flowable:formKey="dsaLegalReviewForm" flowable:candidateUsers="${legalUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_legal" name="Legal approved?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="owner_review" name="Data owner sign-off" flowable:formKey="dsaOwnerApprovalForm" flowable:candidateUsers="${ownerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_owner" name="Owner approved?" default="f7">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="create_dsa_asset" name="Create DSA asset &amp; relation" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.AddAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
+
+String title = (execution.getVariable("agreementName") as String).trim()
+def dsaDomain = string2Uuid((execution.getVariable("dsaDomainId") as String).trim())
+def dsaType = string2Uuid((execution.getVariable("dsaAssetTypeId") as String).trim())
+def sourceUuid = string2Uuid((execution.getVariable("sourceAssetId") as String).trim())
+def relType = string2Uuid((execution.getVariable("governsRelationTypeId") as String).trim())
+def clausesAttrType = string2Uuid((execution.getVariable("clausesAttributeTypeId") as String).trim())
+
+def dsaAsset = assetApi.addAsset(AddAssetRequest.builder()
+    .name(title)
+    .displayName(title)
+    .domainId(dsaDomain)
+    .typeId(dsaType)
+    .build())
+
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(dsaAsset.getId())
+    .typeId(clausesAttrType)
+    .value((execution.getVariable("legalClauses") ?: "Standard DSA clauses") as String)
+    .build())
+
+relationApi.addRelation(AddRelationRequest.builder()
+    .sourceId(dsaAsset.getId())
+    .targetId(sourceUuid)
+    .typeId(relType)
+    .build())
+
+execution.setVariable("createdDsaAssetId", dsaAsset.getId().toString())
+loggerApi.info("Created & linked Data Sharing Agreement asset " + dsaAsset.getId())]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_dsa_active" name="DSA active">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_dsa_rejected" name="DSA rejected">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_dsa" targetRef="legal_review" />
+    <bpmn:sequenceFlow id="f2" sourceRef="legal_review" targetRef="gw_legal" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_legal" targetRef="owner_review" name="Approved">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${legalDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_legal" targetRef="end_dsa_rejected" name="Rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${legalDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="owner_review" targetRef="gw_owner" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_owner" targetRef="create_dsa_asset" name="Approved">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_owner" targetRef="end_dsa_rejected" name="Rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="create_dsa_asset" targetRef="end_dsa_active" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="dataSharingAgreementApproval_diagram">
+    <bpmndi:BPMNPlane id="dataSharingAgreementApproval_plane" bpmnElement="dataSharingAgreementApproval_collaboration">
+      <bpmndi:BPMNShape id="dataSharingAgreementApproval_pool_di" bpmnElement="dataSharingAgreementApproval_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1590" height="800" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Consumer_di" bpmnElement="lane_Data_Consumer" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Legal_Privacy_di" bpmnElement="lane_Legal_Privacy" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Owner_di" bpmnElement="lane_Data_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="550" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_dsa_di" bpmnElement="start_dsa">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="legal_review_di" bpmnElement="legal_review">
+        <dc:Bounds x="280" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_legal_di" bpmnElement="gw_legal">
+        <dc:Bounds x="500" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="owner_review_di" bpmnElement="owner_review">
+        <dc:Bounds x="680" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_owner_di" bpmnElement="gw_owner">
+        <dc:Bounds x="900" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="create_dsa_asset_di" bpmnElement="create_dsa_asset">
+        <dc:Bounds x="1080" y="620" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dsa_active_di" bpmnElement="end_dsa_active">
+        <dc:Bounds x="1310" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dsa_rejected_di" bpmnElement="end_dsa_rejected">
+        <dc:Bounds x="900" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="203" y="123" />
+        <di:waypoint x="203" y="320" />
+        <di:waypoint x="280" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="408" y="320" />
+        <di:waypoint x="500" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="550" y="320" />
+        <di:waypoint x="615" y="320" />
+        <di:waypoint x="615" y="490" />
+        <di:waypoint x="680" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="550" y="320" />
+        <di:waypoint x="725" y="320" />
+        <di:waypoint x="725" y="123" />
+        <di:waypoint x="900" y="123" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="808" y="490" />
+        <di:waypoint x="900" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="950" y="490" />
+        <di:waypoint x="1015" y="490" />
+        <di:waypoint x="1015" y="660" />
+        <di:waypoint x="1080" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="925" y="465" />
+        <di:waypoint x="925" y="303" />
+        <di:waypoint x="918" y="303" />
+        <di:waypoint x="918" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1144" y="620" />
+        <di:waypoint x="1144" y="380" />
+        <di:waypoint x="1328" y="380" />
+        <di:waypoint x="1328" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

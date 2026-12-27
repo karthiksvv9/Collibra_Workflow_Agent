@@ -4,6 +4,19 @@ Production workbench for designing, importing, repairing, testing, documenting, 
 
 Footer credit in the browser workbench: `karthik.v`.
 
+## 20 Upload-Ready Collibra Governance Workflow Examples (`examples/`)
+
+Ready-to-upload Collibra API v2 workflow packages covering 20 real-world governance scenarios live in [`examples/`](examples/README.md), including:
+
+- **01 — Ineffective Responsibility Remediation** (`ineffectiveResponsibilityRemediation`)
+- **02 — Collibra License Checker & Compliance Audit** (`collibraLicenseCheckerAudit`)
+- **03 — Rarely Visiting User License Downgrade** (`inactiveUserLicenseDowngrade`)
+- **04 — Automatic Periodic Asset Review Trigger** (`automaticPeriodicReviewTrigger`)
+- **05 — Asset Deletion & Responsibility Removal Steward Alert** (`deletionAndRemovalStewardAlert`)
+- **06–20 — PII Classification, Glossary Certification, DQ Breach Triage, Asset Retirement, Orphaned Owner Assignment, DSA Approval, Domain Onboarding, Schema Drift, Reference Data Change, AI Model Risk Approval, Retention Exception, Duplicate Asset Merge, User Group Governance, Tag Merge, and Executive KPI Lineage Certification.**
+
+Every scenario in `examples/<NN>_<slug>/` includes a flat Collibra `.zip` (`targetNamespace="http://www.collibra.com/apiv2"`), `.bpmn`, `.app`, Flowable Design 3110 `forms/*.form`, extracted `scripts/*.groovy` compiled against `dgc-core-2026.05.754-apiv2.jar`, `readiness-report.json`, and a scenario `README.md` with upload commands. Regenerate and verify all 20 packages with `python -m src.workflow.examples_generator` and `pytest -v tests/test_governance_examples.py`.
+
 ## Current Production Scenario
 
 The generated end-to-end validation scenario is:
@@ -77,6 +90,9 @@ Prompt-driven validation result:
 |   |-- collibra_api_v2_reference.md
 |   |-- workflow_designer_components.md
 |   `-- rag_training
+|-- examples
+|   |-- README.md
+|   `-- 01_ineffective_responsibility_remediation .. 20_kpi_and_metric_lineage_certification
 |-- jars
 |   `-- licensed Collibra/Groovy dependency JARs go here
 |-- output

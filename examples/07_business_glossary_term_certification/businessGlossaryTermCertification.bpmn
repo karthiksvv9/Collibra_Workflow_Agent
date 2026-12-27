@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="businessGlossaryTermCertification_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="businessGlossaryTermCertification_collaboration">
+    <bpmn:participant id="businessGlossaryTermCertification_pool" name="Business Glossary Term Certification" processRef="businessGlossaryTermCertification" />
+  </bpmn:collaboration>
+  <bpmn:process id="businessGlossaryTermCertification" name="Business Glossary Term Certification" isExecutable="true">
+    <bpmn:documentation>Validates Business Term completeness, runs votingSubProcess with Business Stewards, and certifies approved terms.</bpmn:documentation>
+    <bpmn:laneSet id="businessGlossaryTermCertification_lanes">
+      <bpmn:lane id="lane_Term_Author" name="Term Author">
+        <bpmn:flowNodeRef>start_term_cert</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>author_rework</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_certified</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_not_approved</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Business_Steward" name="Business Steward">
+        <bpmn:flowNodeRef>call_voting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_voted</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>check_term_completeness</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_complete</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>certify_term</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_term_cert" name="Start term certification" flowable:initiator="startUser" flowable:formKey="termCertIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005009" />
+        <flowable:formProperty id="stewardUserExpression" name="Voter Expression" type="string" readable="false" default="{role(Business Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="check_term_completeness" name="Check definition completeness" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.attribute.FindAttributesRequest
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+def attrs = attributeApi.findAttributes(FindAttributesRequest.builder().assetId(assetUuid).limit(50).build()).getResults() ?: []
+boolean complete = !attrs.isEmpty()
+execution.setVariable("termMetadataComplete", complete)
+execution.setVariable("completenessFeedback", complete ? "Definition and attributes present." : "Business Term must have at least a Definition attribute before voting.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_complete" name="Metadata complete?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="author_rework" name="Author completes definition" flowable:formKey="termReworkForm" flowable:candidateUsers="{user(${startUser})}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:callActivity id="call_voting" name="Steward voting approval" calledElement="votingSubProcess" flowable:calledElementType="key" flowable:inheritVariables="true" flowable:fallbackToDefaultTenant="true">
+      <bpmn:extensionElements>
+        <flowable:in source="stewardUserExpression" target="voterUserExpression" />
+        <flowable:in sourceExpression="${&#x27;Vote to certify this Business Term.&#x27;}" target="decisionInfo" />
+        <flowable:out source="votingResult" target="votingResult" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:exclusiveGateway id="gw_voted" name="Vote approved?" default="f8">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="certify_term" name="Set Approved status &amp; log audit" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String statusId = (execution.getVariable("approvedStatusId") ?: "00000000-0000-0000-0000-000000005009") as String
+assetApi.changeAsset(ChangeAssetRequest.builder().id(assetUuid).statusId(string2Uuid(statusId.trim())).build())
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(assetUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("Business Term certified via voting approval.")
+    .build())
+execution.setVariable("termCertified", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_certified" name="Term certified">
+      <bpmn:incoming>f9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_not_approved" name="Certification rejected">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_term_cert" targetRef="check_term_completeness" />
+    <bpmn:sequenceFlow id="f2" sourceRef="check_term_completeness" targetRef="gw_complete" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_complete" targetRef="call_voting" name="Complete">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${termMetadataComplete == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_complete" targetRef="author_rework" name="Incomplete">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${termMetadataComplete != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="author_rework" targetRef="check_term_completeness" name="Resubmit" />
+    <bpmn:sequenceFlow id="f6" sourceRef="call_voting" targetRef="gw_voted" />
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_voted" targetRef="certify_term" name="Approved">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${votingResult == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="gw_voted" targetRef="end_not_approved" name="Rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${votingResult != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f9" sourceRef="certify_term" targetRef="end_certified" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="businessGlossaryTermCertification_diagram">
+    <bpmndi:BPMNPlane id="businessGlossaryTermCertification_plane" bpmnElement="businessGlossaryTermCertification_collaboration">
+      <bpmndi:BPMNShape id="businessGlossaryTermCertification_pool_di" bpmnElement="businessGlossaryTermCertification_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1590" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Term_Author_di" bpmnElement="lane_Term_Author" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Business_Steward_di" bpmnElement="lane_Business_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_term_cert_di" bpmnElement="start_term_cert">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="check_term_completeness_di" bpmnElement="check_term_completeness">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_complete_di" bpmnElement="gw_complete">
+        <dc:Bounds x="470" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="author_rework_di" bpmnElement="author_rework">
+        <dc:Bounds x="620" y="105" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="call_voting_di" bpmnElement="call_voting">
+        <dc:Bounds x="670" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_voted_di" bpmnElement="gw_voted">
+        <dc:Bounds x="900" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="certify_term_di" bpmnElement="certify_term">
+        <dc:Bounds x="1080" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_certified_di" bpmnElement="end_certified">
+        <dc:Bounds x="1310" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_not_approved_di" bpmnElement="end_not_approved">
+        <dc:Bounds x="1080" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="470" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="520" y="490" />
+        <di:waypoint x="595" y="490" />
+        <di:waypoint x="595" y="320" />
+        <di:waypoint x="670" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="495" y="465" />
+        <di:waypoint x="495" y="325" />
+        <di:waypoint x="684" y="325" />
+        <di:waypoint x="684" y="185" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="620" y="145" />
+        <di:waypoint x="499" y="145" />
+        <di:waypoint x="499" y="490" />
+        <di:waypoint x="378" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="798" y="320" />
+        <di:waypoint x="900" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="950" y="320" />
+        <di:waypoint x="1015" y="320" />
+        <di:waypoint x="1015" y="490" />
+        <di:waypoint x="1080" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="925" y="295" />
+        <di:waypoint x="925" y="218" />
+        <di:waypoint x="1098" y="218" />
+        <di:waypoint x="1098" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="1144" y="450" />
+        <di:waypoint x="1144" y="296" />
+        <di:waypoint x="1328" y="296" />
+        <di:waypoint x="1328" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

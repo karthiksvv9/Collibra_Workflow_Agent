@@ -1,0 +1,92 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "periodicReviewConfigForm",
+    "modelType": "form",
+    "name": "Automatic Review Trigger Settings",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Trigger Review Sweep",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "trigger",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "domainId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Target Domain UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{domainId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "180",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "reviewCycleDays",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Certification Expiry Window (Days)",
+          "size": 12,
+          "type": "text",
+          "value": "{{reviewCycleDays}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "reviewWorkflowDefId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Downstream Review Workflow Definition UUID (optional)",
+          "size": 12,
+          "type": "text",
+          "value": "{{reviewWorkflowDefId}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

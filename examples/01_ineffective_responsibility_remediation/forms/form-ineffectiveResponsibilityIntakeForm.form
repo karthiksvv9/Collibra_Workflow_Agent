@@ -1,0 +1,134 @@
+{
+  "metadata": {
+    "description": "Start form to launch an ineffective responsibility scan on a Collibra asset, domain, or community.",
+    "flowableDesignVersion": 3110,
+    "key": "ineffectiveResponsibilityIntakeForm",
+    "modelType": "form",
+    "name": "Ineffective Responsibility Audit Intake",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Start Audit",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "start_audit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Target Resource UUID (Asset / Domain / Community)",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "Asset",
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Asset",
+                "value": "Asset"
+              },
+              {
+                "text": "Domain",
+                "value": "Domain"
+              },
+              {
+                "text": "Community",
+                "value": "Community"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "targetResourceTypeName",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Resource Type",
+          "size": 12,
+          "type": "select",
+          "value": "{{targetResourceTypeName}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "mandatoryRoleId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Role UUID to Audit (optional override)",
+          "size": 12,
+          "type": "text",
+          "value": "{{mandatoryRoleId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "auditNotes",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Audit trigger notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{auditNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

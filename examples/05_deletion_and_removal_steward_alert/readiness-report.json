@@ -1,0 +1,60 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "24",
+      "id": "lookbackHours",
+      "name": "Lookback Window Hours",
+      "type": "string"
+    },
+    {
+      "default": "{role(Data Steward)}",
+      "id": "stewardUserExpression",
+      "name": "Steward Notification Expression",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000031001",
+      "id": "governanceIssueTypeId",
+      "name": "Data Issue Asset Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000006001",
+      "id": "issueCommunityId",
+      "name": "Responsible Issue Community UUID",
+      "type": "string"
+    }
+  ],
+  "file_name": "deletionAndRemovalStewardAlert.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "deletionAndRemovalStewardAlert",
+  "process_name": "Asset Deletion & Responsibility Removal Steward Alert",
+  "ready": true,
+  "script_count": 3,
+  "script_results": {
+    "detect_deletions": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "mail_steward_alert": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "open_incident_issue": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="piiSensitiveDataClassification_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="piiSensitiveDataClassification_collaboration">
+    <bpmn:participant id="piiSensitiveDataClassification_pool" name="PII &amp; Sensitive Data Classification Governance" processRef="piiSensitiveDataClassification" />
+  </bpmn:collaboration>
+  <bpmn:process id="piiSensitiveDataClassification" name="PII &amp; Sensitive Data Classification Governance" isExecutable="true">
+    <bpmn:documentation>Governs PII/PCI/PHI classification proposals with Privacy Officer sign-off, attribute stamping, and tag enforcement.</bpmn:documentation>
+    <bpmn:laneSet id="piiSensitiveDataClassification_lanes">
+      <bpmn:lane id="lane_Data_Engineer_Requester" name="Data Engineer / Requester">
+        <bpmn:flowNodeRef>start_pii</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_classified</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Privacy_Officer" name="Privacy Officer">
+        <bpmn:flowNodeRef>privacy_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_pii_approved</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>apply_pii_tags</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>log_pii_rejection</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_pii" name="Propose PII classification" flowable:initiator="startUser" flowable:formKey="piiProposalForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="classificationAttributeTypeId" name="Classification Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005009" />
+        <flowable:formProperty id="privacyOfficerUserExpression" name="Privacy Officer Expression" type="string" readable="false" default="{role(Privacy Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="privacy_review" name="Privacy officer reviews classification" flowable:formKey="privacyOfficerDecisionForm" flowable:candidateUsers="${privacyOfficerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_pii_approved" name="Approved?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="apply_pii_tags" name="Apply classification attribute &amp; tags" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.AddAssetTagsRequest
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String sensitivity = (execution.getVariable("proposedSensitivity") ?: "PII-High") as String
+String attrTypeId = (execution.getVariable("classificationAttributeTypeId") ?: "00000000-0000-0000-0000-000000003116") as String
+String approvedStatusId = (execution.getVariable("approvedStatusId") ?: "00000000-0000-0000-0000-000000005009") as String
+
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(assetUuid)
+    .typeId(string2Uuid(attrTypeId.trim()))
+    .value(sensitivity)
+    .build())
+assetApi.addAssetTags(AddAssetTagsRequest.builder()
+    .assetId(assetUuid)
+    .tagNames([sensitivity, "privacy-governed"])
+    .build())
+assetApi.changeAsset(ChangeAssetRequest.builder()
+    .id(assetUuid)
+    .statusId(string2Uuid(approvedStatusId.trim()))
+    .build())
+execution.setVariable("piiClassificationApplied", true)
+loggerApi.info("Applied sensitivity classification " + sensitivity + " to asset " + assetUuid)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="log_pii_rejection" name="Record rejection comment" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String notes = (execution.getVariable("privacyNotes") ?: "Classification proposal rejected.") as String
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(assetUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("PII Classification Rejected: " + notes)
+    .build())
+execution.setVariable("piiClassificationApplied", false)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_classified" name="Classified &amp; tagged">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_rejected" name="Proposal rejected">
+      <bpmn:incoming>f6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_pii" targetRef="privacy_review" />
+    <bpmn:sequenceFlow id="f2" sourceRef="privacy_review" targetRef="gw_pii_approved" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_pii_approved" targetRef="apply_pii_tags" name="Approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${privacyDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_pii_approved" targetRef="log_pii_rejection" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${privacyDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="apply_pii_tags" targetRef="end_classified" />
+    <bpmn:sequenceFlow id="f6" sourceRef="log_pii_rejection" targetRef="end_rejected" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="piiSensitiveDataClassification_diagram">
+    <bpmndi:BPMNPlane id="piiSensitiveDataClassification_plane" bpmnElement="piiSensitiveDataClassification_collaboration">
+      <bpmndi:BPMNShape id="piiSensitiveDataClassification_pool_di" bpmnElement="piiSensitiveDataClassification_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1240" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Engineer_Requester_di" bpmnElement="lane_Data_Engineer_Requester" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Privacy_Officer_di" bpmnElement="lane_Privacy_Officer" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_pii_di" bpmnElement="start_pii">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="privacy_review_di" bpmnElement="privacy_review">
+        <dc:Bounds x="300" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_pii_approved_di" bpmnElement="gw_pii_approved">
+        <dc:Bounds x="530" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="apply_pii_tags_di" bpmnElement="apply_pii_tags">
+        <dc:Bounds x="710" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="log_pii_rejection_di" bpmnElement="log_pii_rejection">
+        <dc:Bounds x="710" y="560" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_classified_di" bpmnElement="end_classified">
+        <dc:Bounds x="960" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_rejected_di" bpmnElement="end_rejected">
+        <dc:Bounds x="960" y="200" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="213" y="123" />
+        <di:waypoint x="213" y="320" />
+        <di:waypoint x="300" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="428" y="320" />
+        <di:waypoint x="530" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="645" y="320" />
+        <di:waypoint x="645" y="490" />
+        <di:waypoint x="710" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="555" y="345" />
+        <di:waypoint x="555" y="452" />
+        <di:waypoint x="774" y="452" />
+        <di:waypoint x="774" y="560" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="774" y="450" />
+        <di:waypoint x="774" y="296" />
+        <di:waypoint x="978" y="296" />
+        <di:waypoint x="978" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="774" y="560" />
+        <di:waypoint x="774" y="398" />
+        <di:waypoint x="978" y="398" />
+        <di:waypoint x="978" y="236" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

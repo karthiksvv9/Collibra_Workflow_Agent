@@ -1,0 +1,93 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "inactiveLicenseScanForm",
+    "modelType": "form",
+    "name": "Inactive User License Scan Config",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Scan Inactive Users",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "scan",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "defaultValue": "60",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "inactivityThresholdDays",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Inactivity Window (Days)",
+          "size": 12,
+          "type": "text",
+          "value": "{{inactivityThresholdDays}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "3",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "minActivitiesRequired",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Minimum Activities in Window",
+          "size": 12,
+          "type": "text",
+          "value": "{{minActivitiesRequired}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "exemptUserGroupId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Exempt VIP / Admin Group UUID (optional)",
+          "size": 12,
+          "type": "text",
+          "value": "{{exemptUserGroupId}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "dsaOwnerApprovalForm",
+    "modelType": "form",
+    "name": "Data Owner Final DSA Sign-Off",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Finalize DSA",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "finalize",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Sign & Activate",
+                "value": "approve"
+              },
+              {
+                "text": "Reject",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "ownerDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Owner Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{ownerDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "ownerNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Owner Sign-off Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ownerNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

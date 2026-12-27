@@ -1,0 +1,162 @@
+{
+  "metadata": {
+    "description": "Steward reviews detected ineffective responsibilities (disabled user, empty group, or missing role) and selects remediation.",
+    "flowableDesignVersion": 3110,
+    "key": "ineffectiveStewardReviewForm",
+    "modelType": "form",
+    "name": "Ineffective Responsibility Steward Review",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Decision",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit_decision",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "ineffectiveSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Detected Ineffective Responsibilities",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ineffectiveSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Reassign to Active Owner",
+                "value": "reassign"
+              },
+              {
+                "text": "Remove Ineffective Responsibility Only",
+                "value": "remove_only"
+              },
+              {
+                "text": "Escalate to Community Manager",
+                "value": "escalate"
+              },
+              {
+                "text": "Dismiss / No Action Needed",
+                "value": "dismiss"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "remediationAction",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Remediation Action",
+          "size": 12,
+          "type": "select",
+          "value": "{{remediationAction}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-user",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "proposedNewOwnerId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Proposed New Active Owner",
+          "size": 12,
+          "type": "user",
+          "value": "{{proposedNewOwnerId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "targetRoleId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Role UUID to Assign",
+          "size": 12,
+          "type": "text",
+          "value": "{{targetRoleId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "stewardJustification",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Steward Justification",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{stewardJustification}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

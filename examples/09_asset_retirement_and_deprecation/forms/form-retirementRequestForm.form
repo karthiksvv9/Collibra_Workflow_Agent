@@ -1,0 +1,96 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "retirementRequestForm",
+    "modelType": "form",
+    "name": "Request Asset Retirement",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Request Retirement",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "request",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Asset UUID to Retire",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "retirementReason",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Reason for Retirement",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{retirementReason}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-date",
+            "stencilSuperIds": [
+              "cloud-date",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "calendarStartDay": "monday",
+            "enableTime": false,
+            "storeWithoutTime": true
+          },
+          "id": "sunsetDate",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Target Sunset Date",
+          "size": 12,
+          "type": "date",
+          "value": "{{sunsetDate}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

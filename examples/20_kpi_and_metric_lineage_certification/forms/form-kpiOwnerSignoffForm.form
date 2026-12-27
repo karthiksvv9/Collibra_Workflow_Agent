@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "kpiOwnerSignoffForm",
+    "modelType": "form",
+    "name": "Executive KPI Owner Certification",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Sign-Off",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "lineageAuditSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Upstream Lineage Verification",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{lineageAuditSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Certify Gold KPI",
+                "value": "certify"
+              },
+              {
+                "text": "Reject / Fix Lineage",
+                "value": "rework"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "kpiDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Certification Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{kpiDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "certificationNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Owner Sign-off Statement",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{certificationNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

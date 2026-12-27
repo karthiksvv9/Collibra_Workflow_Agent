@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="tagTaxonomyStandardizationMerge_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="tagTaxonomyStandardizationMerge_collaboration">
+    <bpmn:participant id="tagTaxonomyStandardizationMerge_pool" name="Tag Taxonomy Standardization &amp; Merge" processRef="tagTaxonomyStandardizationMerge" />
+  </bpmn:collaboration>
+  <bpmn:process id="tagTaxonomyStandardizationMerge" name="Tag Taxonomy Standardization &amp; Merge" isExecutable="true">
+    <bpmn:documentation>Governs catalog tag hygiene by merging synonym/unapproved tags into canonical tags via TagApi.mergeTags.</bpmn:documentation>
+    <bpmn:laneSet id="tagTaxonomyStandardizationMerge_lanes">
+      <bpmn:lane id="lane_Catalog_User" name="Catalog User">
+        <bpmn:flowNodeRef>start_tag</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_tag_merged</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_tag_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Taxonomy_Steward" name="Taxonomy Steward">
+        <bpmn:flowNodeRef>steward_review_tag</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_tag_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>execute_tag_merge</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_tag" name="Propose tag merge" flowable:initiator="startUser" flowable:formKey="tagMergeProposalForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="taxonomyStewardExpression" name="Taxonomy Steward Expression" type="string" readable="false" default="{role(Data Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="steward_review_tag" name="Taxonomy steward reviews merge" flowable:formKey="taxonomyStewardReviewForm" flowable:candidateUsers="${taxonomyStewardExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_tag_ok" name="Merge approved?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="execute_tag_merge" name="Merge tags via TagApi" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.tag.MergeTagsRequest
+
+def fromUuid = string2Uuid((execution.getVariable("fromTagId") as String).trim())
+def toUuid = string2Uuid((execution.getVariable("toTagId") as String).trim())
+tagApi.mergeTags(MergeTagsRequest.builder().fromId(fromUuid).toId(toUuid).build())
+execution.setVariable("tagsMerged", true)
+loggerApi.info("Merged deprecated tag " + fromUuid + " into canonical tag " + toUuid)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_tag_merged" name="Tags standardized">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_tag_rejected" name="Merge rejected">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_tag" targetRef="steward_review_tag" />
+    <bpmn:sequenceFlow id="f2" sourceRef="steward_review_tag" targetRef="gw_tag_ok" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_tag_ok" targetRef="execute_tag_merge" name="Merge">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${tagMergeDecision == 'merge'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_tag_ok" targetRef="end_tag_rejected" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${tagMergeDecision != 'merge'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="execute_tag_merge" targetRef="end_tag_merged" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="tagTaxonomyStandardizationMerge_diagram">
+    <bpmndi:BPMNPlane id="tagTaxonomyStandardizationMerge_plane" bpmnElement="tagTaxonomyStandardizationMerge_collaboration">
+      <bpmndi:BPMNShape id="tagTaxonomyStandardizationMerge_pool_di" bpmnElement="tagTaxonomyStandardizationMerge_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1240" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Catalog_User_di" bpmnElement="lane_Catalog_User" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Taxonomy_Steward_di" bpmnElement="lane_Taxonomy_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_tag_di" bpmnElement="start_tag">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_review_tag_di" bpmnElement="steward_review_tag">
+        <dc:Bounds x="300" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_tag_ok_di" bpmnElement="gw_tag_ok">
+        <dc:Bounds x="530" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="execute_tag_merge_di" bpmnElement="execute_tag_merge">
+        <dc:Bounds x="720" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_tag_merged_di" bpmnElement="end_tag_merged">
+        <dc:Bounds x="960" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_tag_rejected_di" bpmnElement="end_tag_rejected">
+        <dc:Bounds x="720" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="213" y="123" />
+        <di:waypoint x="213" y="320" />
+        <di:waypoint x="300" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="428" y="320" />
+        <di:waypoint x="530" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="650" y="320" />
+        <di:waypoint x="650" y="490" />
+        <di:waypoint x="720" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="555" y="295" />
+        <di:waypoint x="555" y="218" />
+        <di:waypoint x="738" y="218" />
+        <di:waypoint x="738" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="784" y="450" />
+        <di:waypoint x="784" y="296" />
+        <di:waypoint x="978" y="296" />
+        <di:waypoint x="978" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

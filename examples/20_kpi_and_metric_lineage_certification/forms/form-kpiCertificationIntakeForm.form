@@ -1,0 +1,69 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "kpiCertificationIntakeForm",
+    "modelType": "form",
+    "name": "Request Executive KPI Certification",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Check Lineage & Submit",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "KPI / Metric Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "formulaSummary",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Calculation Formula Summary",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{formulaSummary}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

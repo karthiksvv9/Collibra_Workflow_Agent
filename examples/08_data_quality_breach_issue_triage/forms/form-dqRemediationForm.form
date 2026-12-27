@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "dqRemediationForm",
+    "modelType": "form",
+    "name": "Technical Steward DQ Remediation",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Fix",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "createdDqIssueId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Opened Collibra Issue UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{createdDqIssueId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Fixed - Re-validate",
+                "value": "fixed"
+              },
+              {
+                "text": "Defer with Waiver",
+                "value": "deferred"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "remediationStatus",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Remediation Status",
+          "size": 12,
+          "type": "select",
+          "value": "{{remediationStatus}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "rootCauseNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Root Cause & Fix Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{rootCauseNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

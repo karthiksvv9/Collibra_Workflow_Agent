@@ -1,0 +1,54 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000031001",
+      "id": "dqIssueTypeId",
+      "name": "Data Issue Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000006001",
+      "id": "issueCommunityId",
+      "name": "Issue Community UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Technical Steward)}",
+      "id": "technicalStewardExpression",
+      "name": "Technical Steward Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "dataQualityBreachIssueTriage.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "dataQualityBreachIssueTriage",
+  "process_name": "Data Quality Breach & Validation Triage",
+  "ready": true,
+  "script_count": 3,
+  "script_results": {
+    "close_dq_audit": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "open_dq_issue": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "run_validation": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

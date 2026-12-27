@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="collibraLicenseCheckerAudit_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="collibraLicenseCheckerAudit_collaboration">
+    <bpmn:participant id="collibraLicenseCheckerAudit_pool" name="Collibra License Checker &amp; Compliance Audit" processRef="collibraLicenseCheckerAudit" />
+  </bpmn:collaboration>
+  <bpmn:process id="collibraLicenseCheckerAudit" name="Collibra License Checker &amp; Compliance Audit" isExecutable="true">
+    <bpmn:documentation>Audits effective vs required Collibra user licenses and rightsizes over-provisioned AUTHOR accounts.</bpmn:documentation>
+    <bpmn:laneSet id="collibraLicenseCheckerAudit_lanes">
+      <bpmn:lane id="lane_Platform_Admin" name="Platform Admin">
+        <bpmn:flowNodeRef>start_license_audit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_license_compliant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_license_remediated</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_License_Governance_Owner" name="License Governance Owner">
+        <bpmn:flowNodeRef>review_licenses</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_license_decision</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_licenses</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_license_action</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>apply_rightsize</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>notify_license_report</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_license_audit" name="Start license audit" flowable:initiator="startUser" flowable:formKey="licenseAuditTriggerForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="authorSeatQuota" name="Author License Seat Quota" type="string" readable="false" default="100" />
+        <flowable:formProperty id="utilizationWarnPct" name="Utilization Warning Percent" type="string" readable="false" default="85" />
+        <flowable:formProperty id="licenseOwnerUserExpression" name="License Owner Expression" type="string" readable="false" default="{role(Sysadmin)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f_start_scan</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_licenses" name="Check effective vs required licenses" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f_start_scan</bpmn:incoming>
+      <bpmn:outgoing>f_scan_gw</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.user.FindUsersRequest
+import com.collibra.dgc.core.api.model.user.LicenseType
+
+String dept = (execution.getVariable("departmentFilter") ?: "") as String
+int quota = Integer.parseInt((execution.getVariable("authorSeatQuota") ?: "100").toString())
+int warnPct = Integer.parseInt((execution.getVariable("utilizationWarnPct") ?: "85").toString())
+
+def reqBuilder = FindUsersRequest.builder().includeDisabled(false).limit(1000)
+if (dept.trim()) {
+    reqBuilder.department(dept.trim())
+}
+def activeUsers = userApi.findUsers(reqBuilder.build()).getResults() ?: []
+int authorCount = 0
+int consumerCount = 0
+def overLicensedIds = []
+def overLicensedNames = []
+
+activeUsers.each { u ->
+    def effective = userApi.getUserEffectiveLicenseType(u.getId())
+    def required = userApi.getUserRequiredLicenseType(u.getId())
+    if (effective == LicenseType.AUTHOR) {
+        authorCount++
+        if (required == LicenseType.CONSUMER) {
+            overLicensedIds.add(u.getId().toString())
+            overLicensedNames.add((u.getUserName() ?: u.getId().toString()) + " (" + (u.getEmailAddress() ?: "no-email") + ")")
+        }
+    } else {
+        consumerCount++
+    }
+}
+
+int utilizationPct = quota > 0 ? (int) Math.round((authorCount * 100.0d) / quota) : 0
+boolean actionRequired = !overLicensedIds.isEmpty() || utilizationPct >= warnPct
+String summary = "Active users=" + activeUsers.size() + ", AUTHOR=" + authorCount + "/" + quota + " (" + utilizationPct + "%), CONSUMER=" + consumerCount + ", over-licensed AUTHOR candidates=" + overLicensedIds.size()
+
+execution.setVariable("activeUserCount", activeUsers.size())
+execution.setVariable("authorCount", authorCount)
+execution.setVariable("consumerCount", consumerCount)
+execution.setVariable("authorUtilizationPct", utilizationPct)
+execution.setVariable("overLicensedUserIds", overLicensedIds.join(","))
+execution.setVariable("overLicensedUsersCsv", overLicensedNames.join("; "))
+execution.setVariable("licenseAuditSummary", summary)
+execution.setVariable("licenseActionRequired", actionRequired)
+loggerApi.info("License Checker Audit: " + summary)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_license_action" name="Over-licensed or near quota?" default="f_compliant_end">
+      <bpmn:incoming>f_scan_gw</bpmn:incoming>
+      <bpmn:outgoing>f_action_review</bpmn:outgoing>
+      <bpmn:outgoing>f_compliant_end</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="review_licenses" name="Review license findings" flowable:formKey="licenseReviewDecisionForm" flowable:candidateUsers="${licenseOwnerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f_action_review</bpmn:incoming>
+      <bpmn:outgoing>f_review_gw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_license_decision" name="Apply right-sizing?" default="f_notify_only">
+      <bpmn:incoming>f_review_gw</bpmn:incoming>
+      <bpmn:outgoing>f_apply_rightsize</bpmn:outgoing>
+      <bpmn:outgoing>f_notify_only</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="apply_rightsize" name="Downgrade over-licensed to CONSUMER" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f_apply_rightsize</bpmn:incoming>
+      <bpmn:outgoing>f_rightsize_notify</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.user.ChangeUserRequest
+import com.collibra.dgc.core.api.model.user.LicenseType
+
+String idsCsv = (execution.getVariable("overLicensedUserIds") ?: "") as String
+int updated = 0
+def errors = []
+idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.each { uid ->
+    try {
+        userApi.changeUser(ChangeUserRequest.builder()
+            .id(string2Uuid(uid))
+            .licenseType(LicenseType.CONSUMER)
+            .build())
+        updated++
+    } catch (Exception ex) {
+        errors.add(uid + ": " + ex.getMessage())
+    }
+}
+execution.setVariable("rightsizedCount", updated)
+execution.setVariable("rightsizeErrors", errors.join("; "))
+execution.setVariable("licenseAuditOutcome", "rightsized")
+loggerApi.info("Rightsized " + updated + " Collibra users to CONSUMER license.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="notify_license_report" name="Send license compliance report" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f_notify_only</bpmn:incoming>
+      <bpmn:incoming>f_rightsize_notify</bpmn:incoming>
+      <bpmn:outgoing>f_notify_end</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+String summary = (execution.getVariable("licenseAuditSummary") ?: "License audit completed.") as String
+String expr = (execution.getVariable("licenseOwnerUserExpression") ?: "{role(Sysadmin)}") as String
+def recipients = users.getUserIds(expr)
+if (recipients && !recipients.isEmpty()) {
+    mail.sendMails(recipients, "workflow-notification", null, execution)
+}
+execution.setVariable("licenseNotificationSent", true)
+loggerApi.info("Sent license audit notification: " + summary)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_license_compliant" name="Licenses compliant">
+      <bpmn:incoming>f_compliant_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_license_remediated" name="Audit &amp; optimization complete">
+      <bpmn:incoming>f_notify_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f_start_scan" sourceRef="start_license_audit" targetRef="scan_licenses" />
+    <bpmn:sequenceFlow id="f_scan_gw" sourceRef="scan_licenses" targetRef="gw_license_action" />
+    <bpmn:sequenceFlow id="f_action_review" sourceRef="gw_license_action" targetRef="review_licenses" name="Action required">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${licenseActionRequired == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_compliant_end" sourceRef="gw_license_action" targetRef="end_license_compliant" name="Within threshold">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${licenseActionRequired != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_review_gw" sourceRef="review_licenses" targetRef="gw_license_decision" />
+    <bpmn:sequenceFlow id="f_apply_rightsize" sourceRef="gw_license_decision" targetRef="apply_rightsize" name="Right-size">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${licenseDecision == 'apply_rightsize'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_notify_only" sourceRef="gw_license_decision" targetRef="notify_license_report" name="Notify only">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${licenseDecision != 'apply_rightsize'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_rightsize_notify" sourceRef="apply_rightsize" targetRef="notify_license_report" />
+    <bpmn:sequenceFlow id="f_notify_end" sourceRef="notify_license_report" targetRef="end_license_remediated" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="collibraLicenseCheckerAudit_diagram">
+    <bpmndi:BPMNPlane id="collibraLicenseCheckerAudit_plane" bpmnElement="collibraLicenseCheckerAudit_collaboration">
+      <bpmndi:BPMNShape id="collibraLicenseCheckerAudit_pool_di" bpmnElement="collibraLicenseCheckerAudit_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1770" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Platform_Admin_di" bpmnElement="lane_Platform_Admin" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1740" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_License_Governance_Owner_di" bpmnElement="lane_License_Governance_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1740" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1740" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_license_audit_di" bpmnElement="start_license_audit">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_licenses_di" bpmnElement="scan_licenses">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_license_action_di" bpmnElement="gw_license_action">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="review_licenses_di" bpmnElement="review_licenses">
+        <dc:Bounds x="650" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_license_decision_di" bpmnElement="gw_license_decision">
+        <dc:Bounds x="870" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="apply_rightsize_di" bpmnElement="apply_rightsize">
+        <dc:Bounds x="1040" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="notify_license_report_di" bpmnElement="notify_license_report">
+        <dc:Bounds x="1260" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_license_compliant_di" bpmnElement="end_license_compliant">
+        <dc:Bounds x="870" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_license_remediated_di" bpmnElement="end_license_remediated">
+        <dc:Bounds x="1490" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f_start_scan_di" bpmnElement="f_start_scan">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_scan_gw_di" bpmnElement="f_scan_gw">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_action_review_di" bpmnElement="f_action_review">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="590" y="490" />
+        <di:waypoint x="590" y="320" />
+        <di:waypoint x="650" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_compliant_end_di" bpmnElement="f_compliant_end">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="700" y="490" />
+        <di:waypoint x="700" y="123" />
+        <di:waypoint x="870" y="123" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_review_gw_di" bpmnElement="f_review_gw">
+        <di:waypoint x="778" y="320" />
+        <di:waypoint x="870" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_apply_rightsize_di" bpmnElement="f_apply_rightsize">
+        <di:waypoint x="920" y="320" />
+        <di:waypoint x="980" y="320" />
+        <di:waypoint x="980" y="490" />
+        <di:waypoint x="1040" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_notify_only_di" bpmnElement="f_notify_only">
+        <di:waypoint x="920" y="320" />
+        <di:waypoint x="1090" y="320" />
+        <di:waypoint x="1090" y="490" />
+        <di:waypoint x="1260" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_rightsize_notify_di" bpmnElement="f_rightsize_notify">
+        <di:waypoint x="1168" y="490" />
+        <di:waypoint x="1260" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_notify_end_di" bpmnElement="f_notify_end">
+        <di:waypoint x="1324" y="450" />
+        <di:waypoint x="1324" y="296" />
+        <di:waypoint x="1508" y="296" />
+        <di:waypoint x="1508" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

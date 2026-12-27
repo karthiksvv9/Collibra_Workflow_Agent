@@ -1,0 +1,158 @@
+{
+  "metadata": {
+    "description": "Community manager resolves escalated ineffective responsibility.",
+    "flowableDesignVersion": 3110,
+    "key": "communityManagerDecisionForm",
+    "modelType": "form",
+    "name": "Community Manager Escalation Override",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Apply Override",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "apply_override",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "ineffectiveSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Escalated Finding",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ineffectiveSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Assign New Owner Directly",
+                "value": "assign_owner"
+              },
+              {
+                "text": "Remove Ineffective Responsibilities",
+                "value": "remove_only"
+              },
+              {
+                "text": "Dismiss Escalation",
+                "value": "dismiss"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "managerDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Manager Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{managerDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-user",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "proposedNewOwnerId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Assigned Owner",
+          "size": 12,
+          "type": "user",
+          "value": "{{proposedNewOwnerId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "targetRoleId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Role UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{targetRoleId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "managerNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Escalation Resolution Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{managerNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

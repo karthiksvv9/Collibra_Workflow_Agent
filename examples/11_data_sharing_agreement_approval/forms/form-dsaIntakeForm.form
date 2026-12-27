@@ -1,0 +1,118 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "dsaIntakeForm",
+    "modelType": "form",
+    "name": "Data Sharing Agreement Request",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit DSA",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "agreementName",
+          "ignore": false,
+          "isRequired": true,
+          "label": "DSA Title",
+          "size": 12,
+          "type": "text",
+          "value": "{{agreementName}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "sourceAssetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Source Data Product UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{sourceAssetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "consumerOrgName",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Receiving Organization / Team",
+          "size": 12,
+          "type": "text",
+          "value": "{{consumerOrgName}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-date",
+            "stencilSuperIds": [
+              "cloud-date",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "calendarStartDay": "monday",
+            "enableTime": false,
+            "storeWithoutTime": true
+          },
+          "id": "expiryDate",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Agreement Expiry Date",
+          "size": 12,
+          "type": "date",
+          "value": "{{expiryDate}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

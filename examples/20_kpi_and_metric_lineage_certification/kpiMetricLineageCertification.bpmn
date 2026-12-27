@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="kpiMetricLineageCertification_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="kpiMetricLineageCertification_collaboration">
+    <bpmn:participant id="kpiMetricLineageCertification_pool" name="Executive KPI &amp; Metric Lineage Certification" processRef="kpiMetricLineageCertification" />
+  </bpmn:collaboration>
+  <bpmn:process id="kpiMetricLineageCertification" name="Executive KPI &amp; Metric Lineage Certification" isExecutable="true">
+    <bpmn:documentation>Certifies Executive KPIs by verifying upstream lineage relations, obtaining BI/Finance Owner sign-off, stamping formula attributes, and awarding a verified rating.</bpmn:documentation>
+    <bpmn:laneSet id="kpiMetricLineageCertification_lanes">
+      <bpmn:lane id="lane_BI_Analytics_Author" name="BI / Analytics Author">
+        <bpmn:flowNodeRef>start_kpi</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_missing_lineage</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_kpi_certified</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_kpi_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Finance_BI_Owner" name="Finance / BI Owner">
+        <bpmn:flowNodeRef>owner_certify_kpi</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_kpi_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>verify_kpi_lineage</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_lineage_ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>stamp_gold_kpi</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_kpi" name="Submit KPI for certification" flowable:initiator="startUser" flowable:formKey="kpiCertificationIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005009" />
+        <flowable:formProperty id="formulaAttributeTypeId" name="Formula Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="kpiOwnerUserExpression" name="Finance/BI Owner Expression" type="string" readable="false" default="{role(Owner)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="verify_kpi_lineage" name="Verify upstream lineage relations" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.relation.FindRelationsRequest
+
+def kpiUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+def relations = relationApi.findRelations(FindRelationsRequest.builder().targetId(kpiUuid).limit(100).build()).getResults() ?: []
+boolean hasLineage = !relations.isEmpty()
+execution.setVariable("kpiLineagePresent", hasLineage)
+execution.setVariable("lineageAuditSummary", hasLineage ? ("Verified " + relations.size() + " upstream source relation(s).") : "No upstream source lineage linked to this KPI.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_lineage_ok" name="Upstream lineage exists?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="owner_certify_kpi" name="Finance/BI owner certifies KPI" flowable:formKey="kpiOwnerSignoffForm" flowable:candidateUsers="${kpiOwnerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_kpi_ok" name="Certified?" default="f7">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="stamp_gold_kpi" name="Approve KPI, save formula &amp; rating" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+import com.collibra.dgc.core.api.dto.instance.rating.AddRatingRequest
+
+def kpiUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+assetApi.changeAsset(ChangeAssetRequest.builder()
+    .id(kpiUuid)
+    .statusId(string2Uuid((execution.getVariable("approvedStatusId") as String).trim()))
+    .build())
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(kpiUuid)
+    .typeId(string2Uuid((execution.getVariable("formulaAttributeTypeId") as String).trim()))
+    .value((execution.getVariable("formulaSummary") ?: "") as String)
+    .build())
+ratingApi.addRating(AddRatingRequest.builder()
+    .assetId(kpiUuid)
+    .rating(1.0d)
+    .review("Certified Executive Gold KPI: " + (execution.getVariable("certificationNotes") ?: ""))
+    .build())
+execution.setVariable("kpiGoldCertified", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_missing_lineage" name="Blocked - missing lineage">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_kpi_certified" name="Gold KPI certified">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_kpi_rejected" name="Certification rejected">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_kpi" targetRef="verify_kpi_lineage" />
+    <bpmn:sequenceFlow id="f2" sourceRef="verify_kpi_lineage" targetRef="gw_lineage_ok" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_lineage_ok" targetRef="owner_certify_kpi" name="Lineage verified">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${kpiLineagePresent == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_lineage_ok" targetRef="end_missing_lineage" name="Missing lineage">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${kpiLineagePresent != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="owner_certify_kpi" targetRef="gw_kpi_ok" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_kpi_ok" targetRef="stamp_gold_kpi" name="Certify">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${kpiDecision == 'certify'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_kpi_ok" targetRef="end_kpi_rejected" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${kpiDecision != 'certify'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="stamp_gold_kpi" targetRef="end_kpi_certified" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="kpiMetricLineageCertification_diagram">
+    <bpmndi:BPMNPlane id="kpiMetricLineageCertification_plane" bpmnElement="kpiMetricLineageCertification_collaboration">
+      <bpmndi:BPMNShape id="kpiMetricLineageCertification_pool_di" bpmnElement="kpiMetricLineageCertification_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1590" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_BI_Analytics_Author_di" bpmnElement="lane_BI_Analytics_Author" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Finance_BI_Owner_di" bpmnElement="lane_Finance_BI_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_kpi_di" bpmnElement="start_kpi">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="verify_kpi_lineage_di" bpmnElement="verify_kpi_lineage">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_lineage_ok_di" bpmnElement="gw_lineage_ok">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="owner_certify_kpi_di" bpmnElement="owner_certify_kpi">
+        <dc:Bounds x="660" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_kpi_ok_di" bpmnElement="gw_kpi_ok">
+        <dc:Bounds x="890" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="stamp_gold_kpi_di" bpmnElement="stamp_gold_kpi">
+        <dc:Bounds x="1080" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_missing_lineage_di" bpmnElement="end_missing_lineage">
+        <dc:Bounds x="660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_kpi_certified_di" bpmnElement="end_kpi_certified">
+        <dc:Bounds x="1310" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_kpi_rejected_di" bpmnElement="end_kpi_rejected">
+        <dc:Bounds x="1080" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="595" y="490" />
+        <di:waypoint x="595" y="320" />
+        <di:waypoint x="660" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="678" y="303" />
+        <di:waypoint x="678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="788" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="940" y="320" />
+        <di:waypoint x="1010" y="320" />
+        <di:waypoint x="1010" y="490" />
+        <di:waypoint x="1080" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="915" y="295" />
+        <di:waypoint x="915" y="218" />
+        <di:waypoint x="1098" y="218" />
+        <di:waypoint x="1098" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1144" y="450" />
+        <di:waypoint x="1144" y="296" />
+        <di:waypoint x="1328" y="296" />
+        <di:waypoint x="1328" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

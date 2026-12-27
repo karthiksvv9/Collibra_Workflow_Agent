@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "aiEthicsReviewForm",
+    "modelType": "form",
+    "name": "AI Risk & Ethics Approval",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Decision",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve for Production",
+                "value": "approve"
+              },
+              {
+                "text": "Reject / Hold",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "ethicsDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Committee Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{ethicsDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "ethicsConditions",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Risk Controls & Monitoring Conditions",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{ethicsConditions}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

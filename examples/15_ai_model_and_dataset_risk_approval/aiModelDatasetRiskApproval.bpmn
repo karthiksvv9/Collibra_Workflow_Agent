@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="aiModelDatasetRiskApproval_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="aiModelDatasetRiskApproval_collaboration">
+    <bpmn:participant id="aiModelDatasetRiskApproval_pool" name="AI Model &amp; Training Dataset Risk Approval" processRef="aiModelDatasetRiskApproval" />
+  </bpmn:collaboration>
+  <bpmn:process id="aiModelDatasetRiskApproval" name="AI Model &amp; Training Dataset Risk Approval" isExecutable="true">
+    <bpmn:documentation>AI Model governance workflow routing Limited/High-risk models through AI Ethics Committee review and linking training dataset lineage.</bpmn:documentation>
+    <bpmn:laneSet id="aiModelDatasetRiskApproval_lanes">
+      <bpmn:lane id="lane_ML_Engineer" name="ML Engineer">
+        <bpmn:flowNodeRef>start_ai</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_ai_approved</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_ai_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_AI_Risk_Ethics_Committee" name="AI Risk &amp; Ethics Committee">
+        <bpmn:flowNodeRef>ethics_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_ethics_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>gw_ai_tier</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>certify_ai_model</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_ai" name="Submit AI model" flowable:initiator="startUser" flowable:formKey="aiModelIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="trainedOnRelationTypeId" name="Trained-On Relation Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000007004" />
+        <flowable:formProperty id="aiRiskAttributeTypeId" name="AI Risk Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005009" />
+        <flowable:formProperty id="aiEthicsUserExpression" name="AI Risk Committee Expression" type="string" readable="false" default="{role(Privacy Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="gw_ai_tier" name="High/Limited risk?" default="f3">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="ethics_review" name="AI Risk &amp; Ethics review" flowable:formKey="aiEthicsReviewForm" flowable:candidateUsers="${aiEthicsUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_ethics_ok" name="Committee approved?" default="f6">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="certify_ai_model" name="Link training data &amp; certify model" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
+
+def modelUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+def datasetUuid = string2Uuid((execution.getVariable("trainingDatasetId") as String).trim())
+
+relationApi.addRelation(AddRelationRequest.builder()
+    .sourceId(modelUuid)
+    .targetId(datasetUuid)
+    .typeId(string2Uuid((execution.getVariable("trainedOnRelationTypeId") as String).trim()))
+    .build())
+
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(modelUuid)
+    .typeId(string2Uuid((execution.getVariable("aiRiskAttributeTypeId") as String).trim()))
+    .value("Tier=" + execution.getVariable("aiRiskTier") + " | Controls=" + (execution.getVariable("ethicsConditions") ?: "Standard"))
+    .build())
+
+assetApi.changeAsset(ChangeAssetRequest.builder()
+    .id(modelUuid)
+    .statusId(string2Uuid((execution.getVariable("approvedStatusId") as String).trim()))
+    .build())
+execution.setVariable("aiModelCertified", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_ai_approved" name="AI model certified">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_ai_rejected" name="AI model blocked">
+      <bpmn:incoming>f6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_ai" targetRef="gw_ai_tier" />
+    <bpmn:sequenceFlow id="f2" sourceRef="gw_ai_tier" targetRef="certify_ai_model" name="Minimal risk fast-track">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${aiRiskTier == 'minimal'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_ai_tier" targetRef="ethics_review" name="Limited / High risk">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${aiRiskTier != 'minimal'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="ethics_review" targetRef="gw_ethics_ok" />
+    <bpmn:sequenceFlow id="f5" sourceRef="gw_ethics_ok" targetRef="certify_ai_model" name="Approved">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ethicsDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_ethics_ok" targetRef="end_ai_rejected" name="Rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ethicsDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="certify_ai_model" targetRef="end_ai_approved" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="aiModelDatasetRiskApproval_diagram">
+    <bpmndi:BPMNPlane id="aiModelDatasetRiskApproval_plane" bpmnElement="aiModelDatasetRiskApproval_collaboration">
+      <bpmndi:BPMNShape id="aiModelDatasetRiskApproval_pool_di" bpmnElement="aiModelDatasetRiskApproval_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1400" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_ML_Engineer_di" bpmnElement="lane_ML_Engineer" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_AI_Risk_Ethics_Committee_di" bpmnElement="lane_AI_Risk_Ethics_Committee" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_ai_di" bpmnElement="start_ai">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_ai_tier_di" bpmnElement="gw_ai_tier">
+        <dc:Bounds x="270" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ethics_review_di" bpmnElement="ethics_review">
+        <dc:Bounds x="460" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_ethics_ok_di" bpmnElement="gw_ethics_ok">
+        <dc:Bounds x="690" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="certify_ai_model_di" bpmnElement="certify_ai_model">
+        <dc:Bounds x="880" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_ai_approved_di" bpmnElement="end_ai_approved">
+        <dc:Bounds x="1120" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_ai_rejected_di" bpmnElement="end_ai_rejected">
+        <dc:Bounds x="880" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="303" />
+        <di:waypoint x="295" y="303" />
+        <di:waypoint x="295" y="465" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="320" y="490" />
+        <di:waypoint x="880" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="320" y="490" />
+        <di:waypoint x="390" y="490" />
+        <di:waypoint x="390" y="320" />
+        <di:waypoint x="460" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="588" y="320" />
+        <di:waypoint x="690" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="740" y="320" />
+        <di:waypoint x="810" y="320" />
+        <di:waypoint x="810" y="490" />
+        <di:waypoint x="880" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="715" y="295" />
+        <di:waypoint x="715" y="218" />
+        <di:waypoint x="898" y="218" />
+        <di:waypoint x="898" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="944" y="450" />
+        <di:waypoint x="944" y="296" />
+        <di:waypoint x="1138" y="296" />
+        <di:waypoint x="1138" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

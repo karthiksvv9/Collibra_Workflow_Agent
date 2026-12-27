@@ -1,0 +1,30 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "{role(Data Steward)}",
+      "id": "taxonomyStewardExpression",
+      "name": "Taxonomy Steward Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "tagTaxonomyStandardizationMerge.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "tagTaxonomyStandardizationMerge",
+  "process_name": "Tag Taxonomy Standardization & Merge",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "execute_tag_merge": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

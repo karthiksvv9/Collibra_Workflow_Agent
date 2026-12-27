@@ -1,0 +1,70 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "orphanScanForm",
+    "modelType": "form",
+    "name": "Orphaned Asset Scan",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Scan Domain",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "scan",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "domainId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Domain UUID to Audit",
+          "size": 12,
+          "type": "text",
+          "value": "{{domainId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "00000000-0000-0000-0000-000000005040",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "ownerRoleId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Owner Role UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{ownerRoleId}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "60",
+      "id": "inactivityThresholdDays",
+      "name": "Inactivity Window Days",
+      "type": "string"
+    },
+    {
+      "default": "3",
+      "id": "minActivitiesRequired",
+      "name": "Minimum Activities Threshold",
+      "type": "string"
+    },
+    {
+      "default": "{role(Sysadmin)}",
+      "id": "licenseAdminUserExpression",
+      "name": "License Admin Candidate Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "inactiveUserLicenseDowngrade.zip",
+  "form_count": 3,
+  "process_count": 1,
+  "process_id": "inactiveUserLicenseDowngrade",
+  "process_name": "Rarely Visiting User License Downgrade",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "execute_downgrade": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_rarely_visiting": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

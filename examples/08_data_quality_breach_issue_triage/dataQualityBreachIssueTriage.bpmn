@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="dataQualityBreachIssueTriage_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="dataQualityBreachIssueTriage_collaboration">
+    <bpmn:participant id="dataQualityBreachIssueTriage_pool" name="Data Quality Breach &amp; Validation Triage" processRef="dataQualityBreachIssueTriage" />
+  </bpmn:collaboration>
+  <bpmn:process id="dataQualityBreachIssueTriage" name="Data Quality Breach &amp; Validation Triage" isExecutable="true">
+    <bpmn:documentation>Triggers Collibra ValidationApi checks, logs Urgent Data Quality Issues via IssueApi on breach, and tracks Technical Steward remediation.</bpmn:documentation>
+    <bpmn:laneSet id="dataQualityBreachIssueTriage_lanes">
+      <bpmn:lane id="lane_DQ_Monitor" name="DQ Monitor">
+        <bpmn:flowNodeRef>start_dq</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_dq_passed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_dq_resolved</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Technical_Steward" name="Technical Steward">
+        <bpmn:flowNodeRef>steward_fix_dq</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>run_validation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_dq_breach</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>open_dq_issue</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>close_dq_audit</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_dq" name="Start DQ check" flowable:initiator="startUser" flowable:formKey="dqBreachIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="dqIssueTypeId" name="Data Issue Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000031001" />
+        <flowable:formProperty id="issueCommunityId" name="Issue Community UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000006001" />
+        <flowable:formProperty id="technicalStewardExpression" name="Technical Steward Expression" type="string" readable="false" default="{role(Technical Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="run_validation" name="Run Collibra validation rules" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.validation.ValidateInJobRequest
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+int threshold = Integer.parseInt((execution.getVariable("dqThresholdPct") ?: "95").toString())
+int score = Integer.parseInt((execution.getVariable("observedScorePct") ?: "100").toString())
+validationApi.validateInJob(ValidateInJobRequest.builder().assetIds([assetUuid]).sendNotification(false).build())
+boolean breach = score < threshold
+execution.setVariable("dqBreachDetected", breach)
+loggerApi.info("DQ validation triggered for " + assetUuid + ": score=" + score + ", threshold=" + threshold)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_dq_breach" name="DQ breach?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="open_dq_issue" name="Create Urgent DQ Issue" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.issue.AddIssueRequest
+
+String issueTypeId = (execution.getVariable("dqIssueTypeId") ?: "00000000-0000-0000-0000-000000031001") as String
+String communityId = (execution.getVariable("issueCommunityId") ?: "00000000-0000-0000-0000-000000006001") as String
+String assetId = (execution.getVariable("assetId") ?: "") as String
+def issue = issueApi.addIssue(AddIssueRequest.builder()
+    .name("Data Quality Breach on Asset " + assetId)
+    .description("Observed score fell below configured DQ threshold.")
+    .typeId(string2Uuid(issueTypeId.trim()))
+    .responsibleCommunityId(string2Uuid(communityId.trim()))
+    .priority("Urgent")
+    .build())
+execution.setVariable("createdDqIssueId", issue ? issue.getId().toString() : "")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="steward_fix_dq" name="Technical steward remediates breach" flowable:formKey="dqRemediationForm" flowable:candidateUsers="${technicalStewardExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="close_dq_audit" name="Record DQ resolution comment" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String notes = (execution.getVariable("rootCauseNotes") ?: "Data quality verified within SLA.") as String
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(assetUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("Data Quality Triage Closed: " + notes)
+    .build())
+execution.setVariable("dqTriageClosed", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_dq_passed" name="Quality passed">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_dq_resolved" name="Breach triaged &amp; closed">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_dq" targetRef="run_validation" />
+    <bpmn:sequenceFlow id="f2" sourceRef="run_validation" targetRef="gw_dq_breach" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_dq_breach" targetRef="open_dq_issue" name="Breach">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${dqBreachDetected == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_dq_breach" targetRef="end_dq_passed" name="Within SLA">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${dqBreachDetected != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="open_dq_issue" targetRef="steward_fix_dq" />
+    <bpmn:sequenceFlow id="f6" sourceRef="steward_fix_dq" targetRef="close_dq_audit" />
+    <bpmn:sequenceFlow id="f7" sourceRef="close_dq_audit" targetRef="end_dq_resolved" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="dataQualityBreachIssueTriage_diagram">
+    <bpmndi:BPMNPlane id="dataQualityBreachIssueTriage_plane" bpmnElement="dataQualityBreachIssueTriage_collaboration">
+      <bpmndi:BPMNShape id="dataQualityBreachIssueTriage_pool_di" bpmnElement="dataQualityBreachIssueTriage_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1630" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_DQ_Monitor_di" bpmnElement="lane_DQ_Monitor" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Technical_Steward_di" bpmnElement="lane_Technical_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1600" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_dq_di" bpmnElement="start_dq">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="run_validation_di" bpmnElement="run_validation">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_dq_breach_di" bpmnElement="gw_dq_breach">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="open_dq_issue_di" bpmnElement="open_dq_issue">
+        <dc:Bounds x="660" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_fix_dq_di" bpmnElement="steward_fix_dq">
+        <dc:Bounds x="890" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="close_dq_audit_di" bpmnElement="close_dq_audit">
+        <dc:Bounds x="1120" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dq_passed_di" bpmnElement="end_dq_passed">
+        <dc:Bounds x="660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dq_resolved_di" bpmnElement="end_dq_resolved">
+        <dc:Bounds x="1350" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="660" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="678" y="303" />
+        <di:waypoint x="678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="788" y="490" />
+        <di:waypoint x="839" y="490" />
+        <di:waypoint x="839" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="1018" y="320" />
+        <di:waypoint x="1069" y="320" />
+        <di:waypoint x="1069" y="490" />
+        <di:waypoint x="1120" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="1184" y="450" />
+        <di:waypoint x="1184" y="296" />
+        <di:waypoint x="1368" y="296" />
+        <di:waypoint x="1368" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

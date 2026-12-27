@@ -1,0 +1,36 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "{role(Community Manager)}",
+      "id": "communityManagerExpression",
+      "name": "Community Manager Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "orphanedAssetOwnerAssignment.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "orphanedAssetOwnerAssignment",
+  "process_name": "Orphaned Asset Owner Discovery & Assignment",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "apply_owner": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_orphans": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

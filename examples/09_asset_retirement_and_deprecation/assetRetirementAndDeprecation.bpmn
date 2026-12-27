@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="assetRetirementAndDeprecation_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="assetRetirementAndDeprecation_collaboration">
+    <bpmn:participant id="assetRetirementAndDeprecation_pool" name="Asset Retirement &amp; Lineage Impact Governance" processRef="assetRetirementAndDeprecation" />
+  </bpmn:collaboration>
+  <bpmn:process id="assetRetirementAndDeprecation" name="Asset Retirement &amp; Lineage Impact Governance" isExecutable="true">
+    <bpmn:documentation>Analyzes incoming/outgoing relations via RelationApi before retiring an asset to Obsolete status.</bpmn:documentation>
+    <bpmn:laneSet id="assetRetirementAndDeprecation_lanes">
+      <bpmn:lane id="lane_Requester" name="Requester">
+        <bpmn:flowNodeRef>start_retire</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_retired</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_kept_active</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Data_Owner" name="Data Owner">
+        <bpmn:flowNodeRef>owner_signoff</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_retire_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_impact</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>apply_retirement</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_retire" name="Start retirement" flowable:initiator="startUser" flowable:formKey="retirementRequestForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="obsoleteStatusId" name="Obsolete Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005011" />
+        <flowable:formProperty id="ownerUserExpression" name="Data Owner Expression" type="string" readable="false" default="{role(Owner)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_impact" name="Check downstream relations" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.relation.FindRelationsRequest
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+def outgoing = relationApi.findRelations(FindRelationsRequest.builder().sourceId(assetUuid).limit(200).build()).getResults() ?: []
+def incoming = relationApi.findRelations(FindRelationsRequest.builder().targetId(assetUuid).limit(200).build()).getResults() ?: []
+int totalDeps = outgoing.size() + incoming.size()
+execution.setVariable("dependencyCount", totalDeps)
+execution.setVariable("impactSummary", "Found " + totalDeps + " linked relations (outgoing=" + outgoing.size() + ", incoming=" + incoming.size() + ").")
+loggerApi.info("Retirement impact scan for " + assetUuid + ": dependencies=" + totalDeps)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="owner_signoff" name="Owner reviews impact &amp; approves" flowable:formKey="retirementImpactApprovalForm" flowable:candidateUsers="${ownerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_retire_ok" name="Retirement approved?" default="f5">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="apply_retirement" name="Set Obsolete status &amp; log comment" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String obsoleteStatusId = (execution.getVariable("obsoleteStatusId") ?: "00000000-0000-0000-0000-000000005011") as String
+String reason = (execution.getVariable("retirementReason") ?: "Retired via governance workflow") as String
+assetApi.changeAsset(ChangeAssetRequest.builder().id(assetUuid).statusId(string2Uuid(obsoleteStatusId.trim())).build())
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(assetUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("Asset Retired/Deprecated: " + reason)
+    .build())
+execution.setVariable("assetRetired", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_retired" name="Asset retired">
+      <bpmn:incoming>f6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_kept_active" name="Kept active">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_retire" targetRef="scan_impact" />
+    <bpmn:sequenceFlow id="f2" sourceRef="scan_impact" targetRef="owner_signoff" />
+    <bpmn:sequenceFlow id="f3" sourceRef="owner_signoff" targetRef="gw_retire_ok" />
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_retire_ok" targetRef="apply_retirement" name="Approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerRetirementDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="gw_retire_ok" targetRef="end_kept_active" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerRetirementDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f6" sourceRef="apply_retirement" targetRef="end_retired" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="assetRetirementAndDeprecation_diagram">
+    <bpmndi:BPMNPlane id="assetRetirementAndDeprecation_plane" bpmnElement="assetRetirementAndDeprecation_collaboration">
+      <bpmndi:BPMNShape id="assetRetirementAndDeprecation_pool_di" bpmnElement="assetRetirementAndDeprecation_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1400" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Requester_di" bpmnElement="lane_Requester" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Owner_di" bpmnElement="lane_Data_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1370" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_retire_di" bpmnElement="start_retire">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_impact_di" bpmnElement="scan_impact">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="owner_signoff_di" bpmnElement="owner_signoff">
+        <dc:Bounds x="480" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_retire_ok_di" bpmnElement="gw_retire_ok">
+        <dc:Bounds x="710" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="apply_retirement_di" bpmnElement="apply_retirement">
+        <dc:Bounds x="890" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_retired_di" bpmnElement="end_retired">
+        <dc:Bounds x="1120" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_kept_active_di" bpmnElement="end_kept_active">
+        <dc:Bounds x="890" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="429" y="490" />
+        <di:waypoint x="429" y="320" />
+        <di:waypoint x="480" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="608" y="320" />
+        <di:waypoint x="710" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="760" y="320" />
+        <di:waypoint x="825" y="320" />
+        <di:waypoint x="825" y="490" />
+        <di:waypoint x="890" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="735" y="295" />
+        <di:waypoint x="735" y="218" />
+        <di:waypoint x="908" y="218" />
+        <di:waypoint x="908" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="954" y="450" />
+        <di:waypoint x="954" y="296" />
+        <di:waypoint x="1138" y="296" />
+        <di:waypoint x="1138" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,69 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "termReworkForm",
+    "modelType": "form",
+    "name": "Fix Missing Term Attributes",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Resubmit Term",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "resubmit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "completenessFeedback",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Missing Mandatory Attributes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{completenessFeedback}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "reworkNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Updates Applied",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{reworkNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "groupMembershipRequestForm",
+    "modelType": "form",
+    "name": "Collibra User Group Access Request",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Request",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-user",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "targetUserId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Target User",
+          "size": 12,
+          "type": "user",
+          "value": "{{targetUserId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "collibra-group",
+            "stencilSuperIds": [
+              "base-component",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "storage": "Id"
+          },
+          "id": "targetGroupId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Target User Group",
+          "size": 12,
+          "type": "group",
+          "value": "{{targetGroupId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Add to Group",
+                "value": "add"
+              },
+              {
+                "text": "Remove from Group",
+                "value": "remove"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "membershipAction",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Action",
+          "size": 12,
+          "type": "select",
+          "value": "{{membershipAction}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "businessReason",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Business Justification",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{businessReason}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

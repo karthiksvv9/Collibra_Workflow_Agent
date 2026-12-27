@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="orphanedAssetOwnerAssignment_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="orphanedAssetOwnerAssignment_collaboration">
+    <bpmn:participant id="orphanedAssetOwnerAssignment_pool" name="Orphaned Asset Owner Discovery &amp; Assignment" processRef="orphanedAssetOwnerAssignment" />
+  </bpmn:collaboration>
+  <bpmn:process id="orphanedAssetOwnerAssignment" name="Orphaned Asset Owner Discovery &amp; Assignment" isExecutable="true">
+    <bpmn:documentation>Finds assets missing direct Owner responsibility in a domain and assigns a validated owner via ResponsibilityApi.</bpmn:documentation>
+    <bpmn:laneSet id="orphanedAssetOwnerAssignment_lanes">
+      <bpmn:lane id="lane_Catalog_Admin" name="Catalog Admin">
+        <bpmn:flowNodeRef>start_orphan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_no_orphans</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_assigned</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Community_Manager" name="Community Manager">
+        <bpmn:flowNodeRef>select_owner</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_orphans</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_orphans</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>apply_owner</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_orphan" name="Start orphan asset scan" flowable:initiator="startUser" flowable:formKey="orphanScanForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="communityManagerExpression" name="Community Manager Expression" type="string" readable="false" default="{role(Community Manager)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_orphans" name="Find assets without direct owner" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.FindAssetsRequest
+import com.collibra.dgc.core.api.dto.instance.responsibility.FindResponsibilitiesRequest
+
+def domainUuid = string2Uuid((execution.getVariable("domainId") as String).trim())
+def ownerRoleUuid = string2Uuid((execution.getVariable("ownerRoleId") as String).trim())
+def assets = assetApi.findAssets(FindAssetsRequest.builder().domainId(domainUuid).limit(500).build()).getResults() ?: []
+def orphanIds = []
+def orphanNames = []
+
+assets.each { a ->
+    def resps = responsibilityApi.findResponsibilities(FindResponsibilitiesRequest.builder()
+        .resourceIds([a.getId()])
+        .roleIds([ownerRoleUuid])
+        .includeInherited(false)
+        .limit(1)
+        .build()).getResults() ?: []
+    if (resps.isEmpty()) {
+        orphanIds.add(a.getId().toString())
+        orphanNames.add(a.getName())
+    }
+}
+execution.setVariable("orphanAssetIds", orphanIds.join(","))
+execution.setVariable("orphanAssetsSummary", orphanNames.isEmpty() ? "All assets have direct owners." : orphanNames.join(", "))
+execution.setVariable("orphansFound", !orphanIds.isEmpty())]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_orphans" name="Orphans found?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="select_owner" name="Community manager assigns owner" flowable:formKey="assignOrphanOwnerForm" flowable:candidateUsers="${communityManagerExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="apply_owner" name="Assign Owner responsibilities" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+String idsCsv = (execution.getVariable("orphanAssetIds") ?: "") as String
+def ownerUuid = string2Uuid((execution.getVariable("assignedOwnerId") as String).trim())
+def roleUuid = string2Uuid((execution.getVariable("ownerRoleId") as String).trim())
+int assigned = 0
+idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.each { aid ->
+    responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
+        .resourceId(string2Uuid(aid))
+        .resourceType(ResourceType.Asset)
+        .roleId(roleUuid)
+        .ownerId(ownerUuid)
+        .build())
+    assigned++
+}
+execution.setVariable("assignedOrphanCount", assigned)
+loggerApi.info("Assigned owner " + ownerUuid + " to " + assigned + " orphaned asset(s).")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_no_orphans" name="All assets owned">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_assigned" name="Owners assigned">
+      <bpmn:incoming>f6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_orphan" targetRef="scan_orphans" />
+    <bpmn:sequenceFlow id="f2" sourceRef="scan_orphans" targetRef="gw_orphans" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_orphans" targetRef="select_owner" name="Orphans found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${orphansFound == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_orphans" targetRef="end_no_orphans" name="All owned">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${orphansFound != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="select_owner" targetRef="apply_owner" />
+    <bpmn:sequenceFlow id="f6" sourceRef="apply_owner" targetRef="end_assigned" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="orphanedAssetOwnerAssignment_diagram">
+    <bpmndi:BPMNPlane id="orphanedAssetOwnerAssignment_plane" bpmnElement="orphanedAssetOwnerAssignment_collaboration">
+      <bpmndi:BPMNShape id="orphanedAssetOwnerAssignment_pool_di" bpmnElement="orphanedAssetOwnerAssignment_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1410" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Catalog_Admin_di" bpmnElement="lane_Catalog_Admin" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1380" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Community_Manager_di" bpmnElement="lane_Community_Manager" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1380" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1380" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_orphan_di" bpmnElement="start_orphan">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_orphans_di" bpmnElement="scan_orphans">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_orphans_di" bpmnElement="gw_orphans">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="select_owner_di" bpmnElement="select_owner">
+        <dc:Bounds x="660" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="apply_owner_di" bpmnElement="apply_owner">
+        <dc:Bounds x="900" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_no_orphans_di" bpmnElement="end_no_orphans">
+        <dc:Bounds x="660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_assigned_di" bpmnElement="end_assigned">
+        <dc:Bounds x="1130" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="595" y="490" />
+        <di:waypoint x="595" y="320" />
+        <di:waypoint x="660" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="678" y="303" />
+        <di:waypoint x="678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="788" y="320" />
+        <di:waypoint x="844" y="320" />
+        <di:waypoint x="844" y="490" />
+        <di:waypoint x="900" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="964" y="450" />
+        <di:waypoint x="964" y="296" />
+        <di:waypoint x="1148" y="296" />
+        <di:waypoint x="1148" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

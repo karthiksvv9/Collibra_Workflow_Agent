@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000007004",
+      "id": "trainedOnRelationTypeId",
+      "name": "Trained-On Relation Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "aiRiskAttributeTypeId",
+      "name": "AI Risk Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000005009",
+      "id": "approvedStatusId",
+      "name": "Approved Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Privacy Steward)}",
+      "id": "aiEthicsUserExpression",
+      "name": "AI Risk Committee Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "aiModelDatasetRiskApproval.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "aiModelDatasetRiskApproval",
+  "process_name": "AI Model & Training Dataset Risk Approval",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "certify_ai_model": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

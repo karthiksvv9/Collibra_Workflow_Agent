@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "privacyOfficerDecisionForm",
+    "modelType": "form",
+    "name": "Privacy Officer Classification Review",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Confirm",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "confirm",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve & Enforce",
+                "value": "approve"
+              },
+              {
+                "text": "Reject",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "privacyDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Privacy Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{privacyDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "privacyNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Privacy Officer Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{privacyNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

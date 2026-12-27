@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="deletionAndRemovalStewardAlert_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="deletionAndRemovalStewardAlert_collaboration">
+    <bpmn:participant id="deletionAndRemovalStewardAlert_pool" name="Asset Deletion &amp; Responsibility Removal Steward Alert" processRef="deletionAndRemovalStewardAlert" />
+  </bpmn:collaboration>
+  <bpmn:process id="deletionAndRemovalStewardAlert" name="Asset Deletion &amp; Responsibility Removal Steward Alert" isExecutable="true">
+    <bpmn:documentation>Monitors Collibra ActivityStreamApi for asset/attribute/relation deletions and responsibility removals, immediately emails the Data Steward, and opens a Critical Issue if unauthorized.</bpmn:documentation>
+    <bpmn:laneSet id="deletionAndRemovalStewardAlert_lanes">
+      <bpmn:lane id="lane_Event_Monitor_Trigger" name="Event / Monitor Trigger">
+        <bpmn:flowNodeRef>start_deletion_alert</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_no_deletions</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_acknowledged</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_incident_logged</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Data_Steward" name="Data Steward">
+        <bpmn:flowNodeRef>steward_verify_deletion</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_deletion_authorized</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>detect_deletions</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_deletion_found</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>mail_steward_alert</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>open_incident_issue</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_deletion_alert" name="Start deletion/removal monitor" flowable:initiator="startUser" flowable:formKey="deletionMonitorScopeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="lookbackHours" name="Lookback Window Hours" type="string" readable="false" default="24" />
+        <flowable:formProperty id="stewardUserExpression" name="Steward Notification Expression" type="string" readable="false" default="{role(Data Steward)}" />
+        <flowable:formProperty id="governanceIssueTypeId" name="Data Issue Asset Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000031001" />
+        <flowable:formProperty id="issueCommunityId" name="Responsible Issue Community UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000006001" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="detect_deletions" name="Query DELETE activities &amp; removals" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.activitystream.ActivityFilterCategory
+import com.collibra.dgc.core.api.dto.activitystream.FindActivitiesRequest
+import com.collibra.dgc.core.api.model.activitystream.ActivityType
+
+String contextIdRaw = (execution.getVariable("contextResourceId") ?: item?.id?.toString() ?: "") as String
+int hours = Integer.parseInt((execution.getVariable("lookbackHours") ?: "24").toString())
+long sinceMillis = System.currentTimeMillis() - (hours * 60L * 60L * 1000L)
+
+def reqBuilder = FindActivitiesRequest.builder()
+    .activityType(ActivityType.DELETE)
+    .categories([
+        ActivityFilterCategory.RESPONSIBILITY,
+        ActivityFilterCategory.RELATION,
+        ActivityFilterCategory.ATTRIBUTE,
+        ActivityFilterCategory.OTHERS,
+    ] as Set)
+    .startDate(sinceMillis)
+    .limit(200)
+if (contextIdRaw.trim()) {
+    reqBuilder.contextId(string2Uuid(contextIdRaw.trim()))
+}
+
+def deletedEvents = activityStreamApi.getActivities(reqBuilder.build()).getResults() ?: []
+def summaries = deletedEvents.collect { act ->
+    String actor = act.getUser() ? act.getUser().getUserName() : "unknown"
+    "[" + act.getActivityType() + "] by " + actor + ": " + (act.getDescription() ?: "Resource/responsibility removed")
+}
+
+boolean alertNeeded = !deletedEvents.isEmpty()
+execution.setVariable("deletionCount", deletedEvents.size())
+execution.setVariable("deletionAlertSummary", alertNeeded ? summaries.take(15).join("; ") : "No unauthorized deletions or removals detected.")
+execution.setVariable("deletionDetected", alertNeeded)
+loggerApi.info("Deletion/removal monitor found " + deletedEvents.size() + " DELETE event(s).")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_deletion_found" name="Deletion or removal detected?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="mail_steward_alert" name="Email Data Steward immediately" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+String stewardExpr = (execution.getVariable("stewardUserExpression") ?: "{role(Data Steward)}") as String
+def recipients = users.getUserIds(stewardExpr)
+if (recipients && !recipients.isEmpty()) {
+    mail.sendMails(recipients, "workflow-notification", null, execution)
+    execution.setVariable("stewardMailSent", true)
+} else {
+    loggerApi.warn("No steward recipients resolved for deletion alert expression: " + stewardExpr)
+    execution.setVariable("stewardMailSent", false)
+}]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="steward_verify_deletion" name="Steward verifies authorization" flowable:formKey="stewardDeletionAckForm" flowable:candidateUsers="${stewardUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_deletion_authorized" name="Authorized?" default="f8">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="open_incident_issue" name="Log Critical governance issue" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.issue.AddIssueRequest
+
+String issueTypeId = (execution.getVariable("governanceIssueTypeId") ?: "00000000-0000-0000-0000-000000031001") as String
+String communityId = (execution.getVariable("issueCommunityId") ?: "00000000-0000-0000-0000-000000006001") as String
+String summary = (execution.getVariable("deletionAlertSummary") ?: "Unauthorized deletion detected") as String
+String notes = (execution.getVariable("stewardAssessment") ?: "Steward flagged unauthorized deletion/removal.") as String
+
+def issue = issueApi.addIssue(AddIssueRequest.builder()
+    .name("Unauthorized Deletion / Responsibility Removal Alert")
+    .description(summary + " | Steward Notes: " + notes)
+    .typeId(string2Uuid(issueTypeId.trim()))
+    .responsibleCommunityId(string2Uuid(communityId.trim()))
+    .priority("Critical")
+    .build())
+execution.setVariable("createdIncidentIssueId", issue ? issue.getId().toString() : "")
+loggerApi.info("Opened Critical governance incident issue for unauthorized deletion.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_no_deletions" name="No deletions found">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_acknowledged" name="Deletion acknowledged">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_incident_logged" name="Recovery incident logged">
+      <bpmn:incoming>f9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_deletion_alert" targetRef="detect_deletions" />
+    <bpmn:sequenceFlow id="f2" sourceRef="detect_deletions" targetRef="gw_deletion_found" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_deletion_found" targetRef="mail_steward_alert" name="Detected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${deletionDetected == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_deletion_found" targetRef="end_no_deletions" name="Clean">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${deletionDetected != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="mail_steward_alert" targetRef="steward_verify_deletion" />
+    <bpmn:sequenceFlow id="f6" sourceRef="steward_verify_deletion" targetRef="gw_deletion_authorized" />
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_deletion_authorized" targetRef="open_incident_issue" name="Unauthorized">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${deletionVerification == 'unauthorized'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="gw_deletion_authorized" targetRef="end_acknowledged" name="Authorized">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${deletionVerification != 'unauthorized'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f9" sourceRef="open_incident_issue" targetRef="end_incident_logged" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="deletionAndRemovalStewardAlert_diagram">
+    <bpmndi:BPMNPlane id="deletionAndRemovalStewardAlert_plane" bpmnElement="deletionAndRemovalStewardAlert_collaboration">
+      <bpmndi:BPMNShape id="deletionAndRemovalStewardAlert_pool_di" bpmnElement="deletionAndRemovalStewardAlert_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1790" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Event_Monitor_Trigger_di" bpmnElement="lane_Event_Monitor_Trigger" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1760" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Steward_di" bpmnElement="lane_Data_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1760" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1760" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_deletion_alert_di" bpmnElement="start_deletion_alert">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="detect_deletions_di" bpmnElement="detect_deletions">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_deletion_found_di" bpmnElement="gw_deletion_found">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="mail_steward_alert_di" bpmnElement="mail_steward_alert">
+        <dc:Bounds x="650" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_verify_deletion_di" bpmnElement="steward_verify_deletion">
+        <dc:Bounds x="890" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_deletion_authorized_di" bpmnElement="gw_deletion_authorized">
+        <dc:Bounds x="1110" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="open_incident_issue_di" bpmnElement="open_incident_issue">
+        <dc:Bounds x="1280" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_no_deletions_di" bpmnElement="end_no_deletions">
+        <dc:Bounds x="650" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_acknowledged_di" bpmnElement="end_acknowledged">
+        <dc:Bounds x="1280" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_incident_logged_di" bpmnElement="end_incident_logged">
+        <dc:Bounds x="1510" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="650" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="668" y="303" />
+        <di:waypoint x="668" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="778" y="490" />
+        <di:waypoint x="834" y="490" />
+        <di:waypoint x="834" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="1018" y="320" />
+        <di:waypoint x="1110" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="1160" y="320" />
+        <di:waypoint x="1220" y="320" />
+        <di:waypoint x="1220" y="490" />
+        <di:waypoint x="1280" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1135" y="295" />
+        <di:waypoint x="1135" y="218" />
+        <di:waypoint x="1298" y="218" />
+        <di:waypoint x="1298" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="1344" y="450" />
+        <di:waypoint x="1344" y="296" />
+        <di:waypoint x="1528" y="296" />
+        <di:waypoint x="1528" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

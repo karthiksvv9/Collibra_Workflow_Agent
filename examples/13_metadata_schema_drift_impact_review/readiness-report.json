@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000031001",
+      "id": "issueTypeId",
+      "name": "Issue Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000006001",
+      "id": "issueCommunityId",
+      "name": "Issue Community UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Technical Steward)}",
+      "id": "technicalStewardExpression",
+      "name": "Technical Steward Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "metadataSchemaDriftImpactReview.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "metadataSchemaDriftImpactReview",
+  "process_name": "Metadata Schema Drift Impact Review",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "analyze_drift": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "open_drift_issue": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

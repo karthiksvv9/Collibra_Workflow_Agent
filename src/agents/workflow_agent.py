@@ -288,6 +288,8 @@ class CollibraWorkflowAgent:
         )
 
     def _heuristic_design(self, master_prompt: str, context: str) -> WorkflowPackage:
+        if _is_ineffective_responsibility_prompt(master_prompt):
+            return self._ineffective_responsibility_design(master_prompt, context)
         if _requires_complex_prompt_design(master_prompt):
             return self._complex_prompt_design(master_prompt, context)
 
@@ -584,6 +586,294 @@ class CollibraWorkflowAgent:
                 f"script-task Groovy and a call activity to {profile['called_element']}.\n\n"
                 f"Master prompt excerpt: {master_prompt[:1000]}\n\n"
                 f"Retrieved RAG context excerpt:\n{context[:1500]}"
+            ),
+        )
+        return WorkflowPackage(process=model, forms=forms, app_name=process_name)
+
+    def _ineffective_responsibility_design(self, master_prompt: str, context: str) -> WorkflowPackage:
+        process_id = "ineffectiveResponsibilityRemediation"
+        process_name = "Ineffective Responsibility Remediation"
+        scripts = _ineffective_responsibility_scripts()
+        forms = _ineffective_responsibility_forms()
+        lanes = [
+            "Initiator / Governance Admin",
+            "Data Governance Steward",
+            "Proposed New Owner",
+            "Escalation / Community Manager",
+            "Collibra Automation",
+        ]
+        nodes = [
+            BpmnNode(
+                "start_ineffective_check",
+                "startEvent",
+                "Start ineffective responsibility check",
+                "Initiator / Governance Admin",
+                "Triggers ineffective responsibility audit for a Collibra asset, domain, or community.",
+                form_key="ineffectiveResponsibilityIntakeForm",
+                form_properties=[
+                    FormPropertyDef("mandatoryRoleId", "Mandatory Governance Role UUID", "string", "00000000-0000-0000-0000-000000005040", readable=False),
+                    FormPropertyDef("includeInherited", "Include Inherited Responsibilities", "string", "true", readable=False),
+                    FormPropertyDef("targetResourceTypeName", "Target Resource Type (Asset, Domain, Community)", "string", "Asset", readable=False),
+                    FormPropertyDef("stewardUserExpression", "Data Steward Candidate Expression", "string", "{role(Data Steward)}", readable=False),
+                    FormPropertyDef("communityManagerUserExpression", "Community Manager Candidate Expression", "string", "{role(Community Manager)}", readable=False),
+                    FormPropertyDef("technicalStewardUserExpression", "Technical Steward Candidate Expression", "string", "{role(Technical Steward)}", readable=False),
+                ],
+                x=90,
+                y=105,
+            ),
+            BpmnNode(
+                "scan_ineffective_responsibilities",
+                "scriptTask",
+                "Scan ineffective responsibilities",
+                "Collibra Automation",
+                "Queries ResponsibilityApi and UserApi to identify disabled/inactive owners, empty user groups, or missing mandatory roles.",
+                script=scripts["scan_ineffective_responsibilities"],
+                x=230,
+                y=785,
+            ),
+            BpmnNode(
+                "gw_ineffective_found",
+                "exclusiveGateway",
+                "Ineffective found?",
+                "Collibra Automation",
+                "Routes to steward remediation when ineffective responsibilities are detected, otherwise logs clean audit.",
+                x=440,
+                y=800,
+            ),
+            BpmnNode(
+                "log_no_action_audit",
+                "scriptTask",
+                "Log effective audit and notify",
+                "Collibra Automation",
+                "Records clean responsibility audit status and notifies initiator when no ineffective responsibilities exist.",
+                script=scripts["log_no_action_audit"],
+                x=610,
+                y=915,
+            ),
+            BpmnNode(
+                "end_all_effective",
+                "endEvent",
+                "All responsibilities effective",
+                "Initiator / Governance Admin",
+                x=860,
+                y=105,
+            ),
+            BpmnNode(
+                "steward_review_remediation",
+                "userTask",
+                "Steward review & remediation decision",
+                "Data Governance Steward",
+                "Steward inspects ineffective responsibility findings and chooses Reassign, Remove Only, Escalate, or Dismiss.",
+                form_key="ineffectiveStewardReviewForm",
+                candidate_users="${stewardUserExpression}",
+                x=610,
+                y=260,
+            ),
+            BpmnNode(
+                "gw_remediation_action",
+                "exclusiveGateway",
+                "Remediation action",
+                "Data Governance Steward",
+                x=840,
+                y=275,
+            ),
+            BpmnNode(
+                "prepare_owner_acceptance",
+                "scriptTask",
+                "Validate proposed owner",
+                "Collibra Automation",
+                "Verifies the proposed replacement owner is enabled and activated via UserApi and builds candidate expression.",
+                script=scripts["prepare_owner_acceptance"],
+                x=1010,
+                y=785,
+            ),
+            BpmnNode(
+                "gw_proposed_owner_valid",
+                "exclusiveGateway",
+                "Proposed owner active?",
+                "Collibra Automation",
+                x=1210,
+                y=800,
+            ),
+            BpmnNode(
+                "proposed_owner_accept",
+                "userTask",
+                "Proposed owner acceptance",
+                "Proposed New Owner",
+                "Proposed replacement owner accepts or declines the new responsibility assignment.",
+                form_key="ownerAcceptanceForm",
+                candidate_users="${proposedOwnerUserExpression}",
+                x=1360,
+                y=430,
+            ),
+            BpmnNode(
+                "gw_owner_accepted",
+                "exclusiveGateway",
+                "Owner accepted?",
+                "Proposed New Owner",
+                x=1590,
+                y=445,
+            ),
+            BpmnNode(
+                "call_escalation_workflow",
+                "callActivity",
+                "Run Collibra escalation workflow",
+                "Escalation / Community Manager",
+                "Invokes Collibra OOTB escalationProcess when stewardship cannot resolve ineffective ownership.",
+                properties={
+                    "calledElement": "escalationProcess",
+                    "calledElementType": "key",
+                    "inheritVariables": "true",
+                    "fallbackToDefaultTenant": "true",
+                    "inputs": [
+                        {"source": "assetId", "target": "assetId"},
+                        {"source": "ineffectiveSummary", "target": "escalationReason"},
+                        {"source": "communityManagerUserExpression", "target": "reassignTaskUserExpression"},
+                    ],
+                    "outputs": [
+                        {"source": "escalationOutcome", "target": "escalationOutcome"},
+                    ],
+                },
+                x=1010,
+                y=600,
+            ),
+            BpmnNode(
+                "community_manager_override",
+                "userTask",
+                "Community manager override decision",
+                "Escalation / Community Manager",
+                "Community manager assigns a replacement owner, authorizes removal, or dismisses the finding.",
+                form_key="communityManagerDecisionForm",
+                candidate_users="${communityManagerUserExpression}",
+                x=1230,
+                y=600,
+            ),
+            BpmnNode(
+                "gw_manager_decision",
+                "exclusiveGateway",
+                "Manager decision",
+                "Escalation / Community Manager",
+                x=1450,
+                y=615,
+            ),
+            BpmnNode(
+                "reassign_responsibility",
+                "scriptTask",
+                "Assign new owner & remove ineffective",
+                "Collibra Automation",
+                "Adds validated owner via ResponsibilityApi.addResponsibility and removes ineffective responsibility IDs.",
+                script=scripts["reassign_responsibility"],
+                x=1760,
+                y=785,
+            ),
+            BpmnNode(
+                "remove_ineffective_responsibilities",
+                "scriptTask",
+                "Remove ineffective responsibilities",
+                "Collibra Automation",
+                "Removes ineffective responsibility records via ResponsibilityApi.removeResponsibilities.",
+                script=scripts["remove_ineffective_responsibilities"],
+                x=1760,
+                y=915,
+            ),
+            BpmnNode(
+                "gw_api_remediation_ok",
+                "exclusiveGateway",
+                "API remediation succeeded?",
+                "Collibra Automation",
+                x=2010,
+                y=800,
+            ),
+            BpmnNode(
+                "technical_remediation",
+                "userTask",
+                "Technical steward remediation",
+                "Collibra Automation",
+                "Technical steward resolves ResponsibilityApi errors and retries or routes back to steward review.",
+                form_key="technicalRemediationForm",
+                candidate_users="${technicalStewardUserExpression}",
+                x=2010,
+                y=950,
+            ),
+            BpmnNode(
+                "record_audit_and_notify",
+                "scriptTask",
+                "Record audit comment & notify",
+                "Collibra Automation",
+                "Adds an audit comment via CommentApi.addComment and sends completion notification via Mail bean.",
+                script=scripts["record_audit_and_notify"],
+                x=2220,
+                y=785,
+            ),
+            BpmnNode(
+                "end_remediated",
+                "endEvent",
+                "Ineffective responsibility remediated",
+                "Initiator / Governance Admin",
+                x=2450,
+                y=105,
+            ),
+            BpmnNode(
+                "end_dismissed",
+                "endEvent",
+                "Dismissed / no change",
+                "Initiator / Governance Admin",
+                x=1660,
+                y=105,
+            ),
+        ]
+        flows = [
+            SequenceFlow("flow_start_scan", "start_ineffective_check", "scan_ineffective_responsibilities", "Start scan"),
+            SequenceFlow("flow_scan_gw", "scan_ineffective_responsibilities", "gw_ineffective_found", "Evaluated"),
+            SequenceFlow("flow_found_to_steward", "gw_ineffective_found", "steward_review_remediation", "Ineffective found", "${ineffectiveFound == true}"),
+            SequenceFlow("flow_none_to_audit", "gw_ineffective_found", "log_no_action_audit", "All effective", "${ineffectiveFound != true}", is_default=True),
+            SequenceFlow("flow_audit_to_effective_end", "log_no_action_audit", "end_all_effective", "Complete"),
+            SequenceFlow("flow_steward_gw", "steward_review_remediation", "gw_remediation_action", "Decision submitted"),
+            SequenceFlow("flow_action_reassign", "gw_remediation_action", "prepare_owner_acceptance", "Reassign owner", "${remediationAction == 'reassign'}"),
+            SequenceFlow("flow_action_remove", "gw_remediation_action", "remove_ineffective_responsibilities", "Remove ineffective", "${remediationAction == 'remove_only'}"),
+            SequenceFlow("flow_action_escalate", "gw_remediation_action", "call_escalation_workflow", "Escalate", "${remediationAction == 'escalate'}"),
+            SequenceFlow("flow_action_dismiss", "gw_remediation_action", "end_dismissed", "Dismiss", "${remediationAction == 'dismiss'}", is_default=True),
+            SequenceFlow("flow_validate_owner_gw", "prepare_owner_acceptance", "gw_proposed_owner_valid", "Checked"),
+            SequenceFlow("flow_owner_valid_accept", "gw_proposed_owner_valid", "proposed_owner_accept", "Owner active", "${proposedOwnerValid == true}"),
+            SequenceFlow("flow_owner_invalid_rework", "gw_proposed_owner_valid", "steward_review_remediation", "Owner inactive / rework", "${proposedOwnerValid != true}", is_default=True),
+            SequenceFlow("flow_owner_decision_gw", "proposed_owner_accept", "gw_owner_accepted", "Response"),
+            SequenceFlow("flow_owner_accepted_apply", "gw_owner_accepted", "reassign_responsibility", "Accepted", "${ownerAcceptanceDecision == 'accept'}"),
+            SequenceFlow("flow_owner_declined_rework", "gw_owner_accepted", "steward_review_remediation", "Declined / rework", "${ownerAcceptanceDecision != 'accept'}", is_default=True),
+            SequenceFlow("flow_escalation_to_manager", "call_escalation_workflow", "community_manager_override", "Escalated"),
+            SequenceFlow("flow_manager_gw", "community_manager_override", "gw_manager_decision", "Override submitted"),
+            SequenceFlow("flow_manager_assign", "gw_manager_decision", "reassign_responsibility", "Force assign", "${managerDecision == 'assign_owner'}"),
+            SequenceFlow("flow_manager_remove", "gw_manager_decision", "remove_ineffective_responsibilities", "Authorize removal", "${managerDecision == 'remove_only'}"),
+            SequenceFlow("flow_manager_dismiss", "gw_manager_decision", "end_dismissed", "Dismiss", "${managerDecision == 'dismiss'}", is_default=True),
+            SequenceFlow("flow_reassign_api_gw", "reassign_responsibility", "gw_api_remediation_ok", "API result"),
+            SequenceFlow("flow_remove_api_gw", "remove_ineffective_responsibilities", "gw_api_remediation_ok", "API result"),
+            SequenceFlow("flow_api_ok_audit", "gw_api_remediation_ok", "record_audit_and_notify", "Success", "${apiRemediationSucceeded == true}"),
+            SequenceFlow("flow_api_fail_remediate", "gw_api_remediation_ok", "technical_remediation", "API failure", "${apiRemediationSucceeded != true}", is_default=True),
+            SequenceFlow("flow_tech_retry_steward", "technical_remediation", "steward_review_remediation", "Retry remediation"),
+            SequenceFlow("flow_audit_to_remediated_end", "record_audit_and_notify", "end_remediated", "Done"),
+        ]
+        model = BpmnModel(
+            process_id=process_id,
+            name=process_name,
+            pools=[
+                BpmnPool(
+                    id=f"{process_id}_pool",
+                    name=process_name,
+                    process_ref=process_id,
+                    width=2680,
+                    height=1080,
+                )
+            ],
+            lanes=lanes,
+            nodes=nodes,
+            flows=flows,
+            documentation=(
+                "Collibra Ineffective Responsibility Remediation workflow (API v2). Detects ineffective responsibilities "
+                "(disabled/deactivated users, empty user groups, or missing mandatory roles), routes findings to the Data "
+                "Governance Steward, validates and collects replacement owner acceptance, supports escalation via "
+                "escalationProcess and Community Manager override, remediates via ResponsibilityApi, logs audit comments "
+                "via CommentApi, and notifies stakeholders.\n\n"
+                f"Master prompt: {master_prompt[:800]}\n\n"
+                f"Retrieved RAG context excerpt:\n{context[:1200]}"
             ),
         )
         return WorkflowPackage(process=model, forms=forms, app_name=process_name)
@@ -920,6 +1210,13 @@ def _append_repair_flow(repaired: list[SequenceFlow], flow_keys: set[tuple[str, 
         return
     flow_keys.add((source_ref, target_ref))
     repaired.append(SequenceFlow(_safe_id(f"flow_{source_ref}_{target_ref}"), source_ref, target_ref, "Auto-connected"))
+
+
+def _is_ineffective_responsibility_prompt(prompt: str) -> bool:
+    value = str(prompt or "").lower()
+    has_resp = any(tok in value for tok in ("responsibility", "responsibilities", "responsibilty", "responsibilties", "stewardship", "owner"))
+    has_ineff = any(tok in value for tok in ("ineffective", "inactive", "disabled user", "orphaned", "stale", "empty group", "unassigned"))
+    return has_resp and has_ineff
 
 
 def _requires_complex_prompt_design(prompt: str) -> bool:
@@ -1304,5 +1601,322 @@ execution.setVariable("finalDecision", "rejected")
 execution.setVariable("notificationSubject", "Collibra governed access request " + requestId + " rejected")
 execution.setVariable("notificationBody", reason)
 execution.setVariable("notificationQueued", true)
+""",
+    }
+
+
+def _ineffective_responsibility_forms() -> list[FormModel]:
+    return [
+        FormModel(
+            key="ineffectiveResponsibilityIntakeForm",
+            name="Ineffective Responsibility Audit Intake",
+            description="Start form to launch an ineffective responsibility scan on a Collibra asset, domain, or community.",
+            fields=[
+                FormField("assetId", "Target Resource UUID (Asset / Domain / Community)", "string", True),
+                FormField(
+                    "targetResourceTypeName",
+                    "Resource Type",
+                    "dropdown",
+                    True,
+                    default="Asset",
+                    values=[
+                        {"id": "Asset", "name": "Asset"},
+                        {"id": "Domain", "name": "Domain"},
+                        {"id": "Community", "name": "Community"},
+                    ],
+                ),
+                FormField("mandatoryRoleId", "Role UUID to Audit (optional override)", "string", False),
+                FormField("auditNotes", "Audit trigger notes", "multilineText", False),
+            ],
+            outcomes=[FormOutcome("Start Audit", "start_audit", primary=True)],
+        ),
+        FormModel(
+            key="ineffectiveStewardReviewForm",
+            name="Ineffective Responsibility Steward Review",
+            description="Steward reviews detected ineffective responsibilities (disabled user, empty group, or missing role) and selects remediation.",
+            fields=[
+                FormField("ineffectiveSummary", "Detected Ineffective Responsibilities", "multilineText", False, writable=False),
+                FormField(
+                    "remediationAction",
+                    "Remediation Action",
+                    "dropdown",
+                    True,
+                    values=[
+                        {"id": "reassign", "name": "Reassign to Active Owner"},
+                        {"id": "remove_only", "name": "Remove Ineffective Responsibility Only"},
+                        {"id": "escalate", "name": "Escalate to Community Manager"},
+                        {"id": "dismiss", "name": "Dismiss / No Action Needed"},
+                    ],
+                ),
+                FormField("proposedNewOwnerId", "Proposed New Active Owner", "user", False),
+                FormField("targetRoleId", "Role UUID to Assign", "string", False),
+                FormField("stewardJustification", "Steward Justification", "multilineText", True),
+            ],
+            outcomes=[FormOutcome("Submit Decision", "submit_decision", primary=True)],
+        ),
+        FormModel(
+            key="ownerAcceptanceForm",
+            name="Proposed Owner Responsibility Acceptance",
+            description="Proposed replacement owner accepts or declines responsibility ownership.",
+            fields=[
+                FormField("ineffectiveSummary", "Responsibility Context", "multilineText", False, writable=False),
+                FormField(
+                    "ownerAcceptanceDecision",
+                    "Acceptance Decision",
+                    "dropdown",
+                    True,
+                    values=[
+                        {"id": "accept", "name": "Accept Ownership"},
+                        {"id": "decline", "name": "Decline Ownership"},
+                    ],
+                ),
+                FormField("ownerComments", "Owner Comments", "multilineText", False),
+            ],
+            outcomes=[
+                FormOutcome("Decline", "decline", primary=False),
+                FormOutcome("Accept", "accept", primary=True),
+            ],
+        ),
+        FormModel(
+            key="communityManagerDecisionForm",
+            name="Community Manager Escalation Override",
+            description="Community manager resolves escalated ineffective responsibility.",
+            fields=[
+                FormField("ineffectiveSummary", "Escalated Finding", "multilineText", False, writable=False),
+                FormField(
+                    "managerDecision",
+                    "Manager Decision",
+                    "dropdown",
+                    True,
+                    values=[
+                        {"id": "assign_owner", "name": "Assign New Owner Directly"},
+                        {"id": "remove_only", "name": "Remove Ineffective Responsibilities"},
+                        {"id": "dismiss", "name": "Dismiss Escalation"},
+                    ],
+                ),
+                FormField("proposedNewOwnerId", "Assigned Owner", "user", False),
+                FormField("targetRoleId", "Role UUID", "string", False),
+                FormField("managerNotes", "Escalation Resolution Notes", "multilineText", True),
+            ],
+            outcomes=[FormOutcome("Apply Override", "apply_override", primary=True)],
+        ),
+        FormModel(
+            key="technicalRemediationForm",
+            name="Technical Steward API Remediation",
+            description="Technical steward investigates ResponsibilityApi errors and retries remediation.",
+            fields=[
+                FormField("apiErrorMessage", "Last Collibra API Error", "multilineText", False, writable=False),
+                FormField("technicalNotes", "Technical Remediation Notes", "multilineText", True),
+                FormField("retryConfirmed", "Ready to Retry Remediation", "boolean", True),
+            ],
+            outcomes=[FormOutcome("Return to Steward Review", "retry", primary=True)],
+        ),
+    ]
+
+
+def _ineffective_responsibility_scripts() -> dict[str, str]:
+    return {
+        "scan_ineffective_responsibilities": """// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.responsibility.FindResponsibilitiesRequest
+import com.collibra.dgc.core.api.dto.user.FindUsersRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def rawResourceId = execution.getVariable("assetId") ?: item?.id
+if (rawResourceId == null || rawResourceId.toString().trim().isEmpty()) {
+    throw new IllegalArgumentException("Target resource UUID (assetId or business item) is required.")
+}
+def resourceUuid = rawResourceId instanceof String ? string2Uuid(rawResourceId.trim()) : rawResourceId
+String mandatoryRoleRaw = (execution.getVariable("mandatoryRoleId") ?: "") as String
+boolean includeInherited = !"false".equalsIgnoreCase((execution.getVariable("includeInherited") ?: "true").toString())
+
+def reqBuilder = FindResponsibilitiesRequest.builder()
+    .resourceIds([resourceUuid])
+    .includeInherited(includeInherited)
+    .excludeEmptyGroups(false)
+    .limit(500)
+if (mandatoryRoleRaw.trim()) {
+    reqBuilder.roleIds([string2Uuid(mandatoryRoleRaw.trim())])
+}
+
+def responsibilities = responsibilityApi.findResponsibilities(reqBuilder.build()).getResults() ?: []
+def ineffectiveIds = []
+def findings = []
+int effectiveCount = 0
+
+responsibilities.each { resp ->
+    def ownerRef = resp.getOwner()
+    def roleRef = resp.getRole()
+    String roleName = roleRef ? (roleRef.getName() ?: roleRef.getId().toString()) : "UnknownRole"
+    if (ownerRef == null || ownerRef.getId() == null) {
+        ineffectiveIds.add(resp.getId().toString())
+        findings.add("Missing owner on role " + roleName + " (responsibility " + resp.getId() + ")")
+        return
+    }
+    def ownerType = ownerRef.getResourceType()
+    if (ownerType == ResourceType.User) {
+        try {
+            def userObj = userApi.getUser(ownerRef.getId())
+            boolean active = userObj != null && userObj.isEnabled() && (userObj.isActivated() == null || userObj.isActivated())
+            if (!active) {
+                ineffectiveIds.add(resp.getId().toString())
+                String uname = userObj ? userObj.getUserName() : ownerRef.getId().toString()
+                findings.add("Disabled/inactive user '" + uname + "' holds role " + roleName)
+            } else {
+                effectiveCount++
+            }
+        } catch (Exception ex) {
+            ineffectiveIds.add(resp.getId().toString())
+            findings.add("Unresolvable user " + ownerRef.getId() + " on role " + roleName + ": " + ex.getMessage())
+        }
+    } else if (ownerType == ResourceType.UserGroup) {
+        def groupUsers = userApi.findUsers(FindUsersRequest.builder()
+            .groupId(ownerRef.getId())
+            .includeDisabled(false)
+            .limit(1)
+            .build()).getResults() ?: []
+        if (groupUsers.isEmpty()) {
+            ineffectiveIds.add(resp.getId().toString())
+            findings.add("Empty or disabled-only user group " + ownerRef.getId() + " holds role " + roleName)
+        } else {
+            effectiveCount++
+        }
+    } else {
+        effectiveCount++
+    }
+}
+
+if (responsibilities.isEmpty() && mandatoryRoleRaw.trim()) {
+    findings.add("No direct or inherited responsibility assigned for mandatory role " + mandatoryRoleRaw.trim())
+}
+
+boolean ineffectiveFound = !ineffectiveIds.isEmpty() || (responsibilities.isEmpty() && mandatoryRoleRaw.trim())
+execution.setVariable("assetId", resourceUuid.toString())
+execution.setVariable("ineffectiveFound", ineffectiveFound)
+execution.setVariable("ineffectiveCount", ineffectiveIds.size())
+execution.setVariable("effectiveCount", effectiveCount)
+execution.setVariable("ineffectiveResponsibilityIds", ineffectiveIds.join(","))
+execution.setVariable("ineffectiveSummary", findings.isEmpty() ? "All responsibilities are effective." : findings.join("; "))
+if (mandatoryRoleRaw.trim() && !execution.getVariable("targetRoleId")) {
+    execution.setVariable("targetRoleId", mandatoryRoleRaw.trim())
+}
+loggerApi.info("Ineffective responsibility scan completed for " + resourceUuid + ": found=" + ineffectiveFound + ", count=" + ineffectiveIds.size())
+""",
+        "prepare_owner_acceptance": """// #importFile NONE
+String proposedOwnerRaw = (execution.getVariable("proposedNewOwnerId") ?: "") as String
+if (!proposedOwnerRaw.trim()) {
+    execution.setVariable("proposedOwnerValid", false)
+    execution.setVariable("ownerValidationMessage", "No replacement owner was selected.")
+    loggerApi.warn("Proposed new owner is empty; routing back to Data Governance Steward.")
+} else {
+    try {
+        def candidateUser = userApi.getUser(string2Uuid(proposedOwnerRaw.trim()))
+        boolean active = candidateUser != null && candidateUser.isEnabled() && (candidateUser.isActivated() == null || candidateUser.isActivated())
+        if (active && candidateUser.getUserName()) {
+            execution.setVariable("proposedOwnerValid", true)
+            execution.setVariable("proposedNewOwnerUsername", candidateUser.getUserName())
+            execution.setVariable("proposedOwnerUserExpression", "{user(" + candidateUser.getUserName() + ")}")
+            execution.setVariable("ownerValidationMessage", "Validated active replacement owner: " + candidateUser.getUserName())
+        } else {
+            execution.setVariable("proposedOwnerValid", false)
+            execution.setVariable("ownerValidationMessage", "Selected replacement owner is disabled or not activated.")
+            loggerApi.warn("Selected replacement owner " + proposedOwnerRaw + " is inactive.")
+        }
+    } catch (Exception ex) {
+        execution.setVariable("proposedOwnerValid", false)
+        execution.setVariable("ownerValidationMessage", "Could not resolve proposed owner: " + ex.getMessage())
+        loggerApi.warn("Failed to validate proposed owner " + proposedOwnerRaw + ": " + ex.getMessage())
+    }
+}
+""",
+        "reassign_responsibility": """// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+String newOwnerRaw = (execution.getVariable("proposedNewOwnerId") ?: "") as String
+String roleIdRaw = (execution.getVariable("targetRoleId") ?: execution.getVariable("mandatoryRoleId") ?: "") as String
+String resTypeName = (execution.getVariable("targetResourceTypeName") ?: "Asset") as String
+String idsCsv = (execution.getVariable("ineffectiveResponsibilityIds") ?: "") as String
+
+try {
+    if (!resourceIdRaw.trim() || !newOwnerRaw.trim() || !roleIdRaw.trim()) {
+        throw new IllegalArgumentException("assetId, proposedNewOwnerId, and targetRoleId are required for reassignment.")
+    }
+    ResourceType resType = ResourceType.fromString(resTypeName) ?: ResourceType.Asset
+    def added = responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
+        .resourceId(string2Uuid(resourceIdRaw.trim()))
+        .resourceType(resType)
+        .roleId(string2Uuid(roleIdRaw.trim()))
+        .ownerId(string2Uuid(newOwnerRaw.trim()))
+        .build())
+
+    def toRemove = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+    if (!toRemove.isEmpty()) {
+        responsibilityApi.removeResponsibilities(toRemove)
+    }
+
+    execution.setVariable("newResponsibilityId", added ? added.getId().toString() : "")
+    execution.setVariable("removedResponsibilityCount", toRemove.size())
+    execution.setVariable("apiRemediationSucceeded", true)
+    execution.setVariable("apiErrorMessage", "")
+    execution.setVariable("finalRemediationStatus", "reassigned")
+} catch (Exception ex) {
+    execution.setVariable("apiRemediationSucceeded", false)
+    execution.setVariable("apiErrorMessage", ex.getMessage() ?: "Responsibility reassignment failed.")
+    loggerApi.warn("Reassignment failed for resource " + resourceIdRaw + ": " + ex.getMessage())
+}
+""",
+        "remove_ineffective_responsibilities": """// #importFile NONE
+String idsCsv = (execution.getVariable("ineffectiveResponsibilityIds") ?: "") as String
+try {
+    def toRemove = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+    if (!toRemove.isEmpty()) {
+        responsibilityApi.removeResponsibilities(toRemove)
+    }
+    execution.setVariable("removedResponsibilityCount", toRemove.size())
+    execution.setVariable("apiRemediationSucceeded", true)
+    execution.setVariable("apiErrorMessage", "")
+    execution.setVariable("finalRemediationStatus", "removed")
+} catch (Exception ex) {
+    execution.setVariable("apiRemediationSucceeded", false)
+    execution.setVariable("apiErrorMessage", ex.getMessage() ?: "Failed to remove ineffective responsibilities.")
+    loggerApi.warn("Removal of ineffective responsibilities failed: " + ex.getMessage())
+}
+""",
+        "record_audit_and_notify": """// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+String resTypeName = (execution.getVariable("targetResourceTypeName") ?: "Asset") as String
+String finalStatus = (execution.getVariable("finalRemediationStatus") ?: "remediated") as String
+String summary = (execution.getVariable("ineffectiveSummary") ?: "") as String
+String notes = (execution.getVariable("stewardJustification") ?: execution.getVariable("managerNotes") ?: "Remediation applied.") as String
+
+if (resourceIdRaw.trim()) {
+    ResourceType resType = ResourceType.fromString(resTypeName) ?: ResourceType.Asset
+    commentApi.addComment(AddCommentRequest.builder()
+        .baseResourceId(string2Uuid(resourceIdRaw.trim()))
+        .baseResourceType(resType)
+        .content("Ineffective Responsibility Remediation (" + finalStatus + "): " + summary + " | Notes: " + notes)
+        .build())
+}
+
+def initiatorName = execution.getVariable("startUser")
+if (initiatorName) {
+    def recipientIds = users.getUserIds("{user(" + initiatorName + ")}")
+    if (recipientIds && !recipientIds.isEmpty()) {
+        mail.sendMails(recipientIds, "workflow-notification", null, execution)
+    }
+}
+execution.setVariable("auditCommentRecorded", true)
+execution.setVariable("notificationSent", true)
+loggerApi.info("Ineffective responsibility remediation completed with status=" + finalStatus)
+""",
+        "log_no_action_audit": """// #importFile NONE
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+execution.setVariable("finalRemediationStatus", "all_effective")
+execution.setVariable("auditCommentRecorded", false)
+loggerApi.info("Responsibility audit passed for resource " + resourceIdRaw + "; all responsibilities are effective.")
 """,
     }

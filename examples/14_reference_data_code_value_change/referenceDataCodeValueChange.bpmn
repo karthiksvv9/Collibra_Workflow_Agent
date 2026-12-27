@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="referenceDataCodeValueChange_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="referenceDataCodeValueChange_collaboration">
+    <bpmn:participant id="referenceDataCodeValueChange_pool" name="Reference Data Code Value Change Control" processRef="referenceDataCodeValueChange" />
+  </bpmn:collaboration>
+  <bpmn:process id="referenceDataCodeValueChange" name="Reference Data Code Value Change Control" isExecutable="true">
+    <bpmn:documentation>Governs Reference Data Code Value creation, description attributes, and optional crosswalk relation publishing.</bpmn:documentation>
+    <bpmn:laneSet id="referenceDataCodeValueChange_lanes">
+      <bpmn:lane id="lane_Requester" name="Requester">
+        <bpmn:flowNodeRef>start_code</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_published</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Reference_Data_Steward" name="Reference Data Steward">
+        <bpmn:flowNodeRef>steward_approve_code</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_code_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>publish_code</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_code" name="Propose code value" flowable:initiator="startUser" flowable:formKey="codeValueChangeForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="codeValueAssetTypeId" name="Code Value Asset Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000031002" />
+        <flowable:formProperty id="descriptionAttributeTypeId" name="Description Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003114" />
+        <flowable:formProperty id="crosswalkRelationTypeId" name="Crosswalk Relation Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000007004" />
+        <flowable:formProperty id="refDataStewardExpression" name="Ref Data Steward Expression" type="string" readable="false" default="{role(Data Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="steward_approve_code" name="Reference Data Steward approves" flowable:formKey="codeValueApprovalForm" flowable:candidateUsers="${refDataStewardExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_code_ok" name="Approved?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="publish_code" name="Create Code Value &amp; crosswalk" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.AddAssetRequest
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
+
+String code = (execution.getVariable("codeValue") as String).trim()
+def domainUuid = string2Uuid((execution.getVariable("codeSetDomainId") as String).trim())
+def codeTypeUuid = string2Uuid((execution.getVariable("codeValueAssetTypeId") as String).trim())
+def descAttrType = string2Uuid((execution.getVariable("descriptionAttributeTypeId") as String).trim())
+
+def created = assetApi.addAsset(AddAssetRequest.builder()
+    .name(code)
+    .displayName(code)
+    .domainId(domainUuid)
+    .typeId(codeTypeUuid)
+    .build())
+
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(created.getId())
+    .typeId(descAttrType)
+    .value((execution.getVariable("codeDescription") ?: "") as String)
+    .build())
+
+String targetId = (execution.getVariable("mappedTargetAssetId") ?: "") as String
+if (targetId.trim()) {
+    relationApi.addRelation(AddRelationRequest.builder()
+        .sourceId(created.getId())
+        .targetId(string2Uuid(targetId.trim()))
+        .typeId(string2Uuid((execution.getVariable("crosswalkRelationTypeId") as String).trim()))
+        .build())
+}
+execution.setVariable("publishedCodeAssetId", created.getId().toString())]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_published" name="Code value published">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_rejected" name="Code change rejected">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_code" targetRef="steward_approve_code" />
+    <bpmn:sequenceFlow id="f2" sourceRef="steward_approve_code" targetRef="gw_code_ok" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_code_ok" targetRef="publish_code" name="Approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${codeApprovalDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_code_ok" targetRef="end_rejected" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${codeApprovalDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="publish_code" targetRef="end_published" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="referenceDataCodeValueChange_diagram">
+    <bpmndi:BPMNPlane id="referenceDataCodeValueChange_plane" bpmnElement="referenceDataCodeValueChange_collaboration">
+      <bpmndi:BPMNShape id="referenceDataCodeValueChange_pool_di" bpmnElement="referenceDataCodeValueChange_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1240" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Requester_di" bpmnElement="lane_Requester" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Reference_Data_Steward_di" bpmnElement="lane_Reference_Data_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_code_di" bpmnElement="start_code">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_approve_code_di" bpmnElement="steward_approve_code">
+        <dc:Bounds x="300" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_code_ok_di" bpmnElement="gw_code_ok">
+        <dc:Bounds x="530" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="publish_code_di" bpmnElement="publish_code">
+        <dc:Bounds x="720" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_published_di" bpmnElement="end_published">
+        <dc:Bounds x="960" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_rejected_di" bpmnElement="end_rejected">
+        <dc:Bounds x="720" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="213" y="123" />
+        <di:waypoint x="213" y="320" />
+        <di:waypoint x="300" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="428" y="320" />
+        <di:waypoint x="530" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="650" y="320" />
+        <di:waypoint x="650" y="490" />
+        <di:waypoint x="720" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="555" y="295" />
+        <di:waypoint x="555" y="218" />
+        <di:waypoint x="738" y="218" />
+        <di:waypoint x="738" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="784" y="450" />
+        <di:waypoint x="784" y="296" />
+        <di:waypoint x="978" y="296" />
+        <di:waypoint x="978" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

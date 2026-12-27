@@ -1,0 +1,44 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [
+    "votingSubProcess"
+  ],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000005009",
+      "id": "approvedStatusId",
+      "name": "Approved Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Business Steward)}",
+      "id": "stewardUserExpression",
+      "name": "Voter Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "businessGlossaryTermCertification.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "businessGlossaryTermCertification",
+  "process_name": "Business Glossary Term Certification",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "certify_term": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "check_term_completeness": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

@@ -1,0 +1,91 @@
+{
+  "metadata": {
+    "description": "Technical steward investigates ResponsibilityApi errors and retries remediation.",
+    "flowableDesignVersion": 3110,
+    "key": "technicalRemediationForm",
+    "modelType": "form",
+    "name": "Technical Steward API Remediation",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Return to Steward Review",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "retry",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "apiErrorMessage",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Last Collibra API Error",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{apiErrorMessage}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "technicalNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Technical Remediation Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{technicalNotes}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-checkbox",
+            "stencilSuperIds": [
+              "cloud-checkbox",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "retryConfirmed",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Ready to Retry Remediation",
+          "size": 12,
+          "type": "boolean",
+          "value": "{{retryConfirmed}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

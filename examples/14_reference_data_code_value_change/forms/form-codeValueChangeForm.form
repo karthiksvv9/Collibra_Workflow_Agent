@@ -1,0 +1,113 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "codeValueChangeForm",
+    "modelType": "form",
+    "name": "Propose Code Value",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Code Value",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "codeSetDomainId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Code Set Domain UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{codeSetDomainId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "codeValue",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Code Value",
+          "size": 12,
+          "type": "text",
+          "value": "{{codeValue}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "codeDescription",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Code Meaning / Description",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{codeDescription}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "mappedTargetAssetId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Crosswalk Target Code UUID (optional)",
+          "size": 12,
+          "type": "text",
+          "value": "{{mappedTargetAssetId}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

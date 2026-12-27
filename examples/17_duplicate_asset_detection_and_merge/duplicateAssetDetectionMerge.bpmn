@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="duplicateAssetDetectionMerge_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="duplicateAssetDetectionMerge_collaboration">
+    <bpmn:participant id="duplicateAssetDetectionMerge_pool" name="Duplicate Asset Detection &amp; Consolidation" processRef="duplicateAssetDetectionMerge" />
+  </bpmn:collaboration>
+  <bpmn:process id="duplicateAssetDetectionMerge" name="Duplicate Asset Detection &amp; Consolidation" isExecutable="true">
+    <bpmn:documentation>Detects potential duplicate Collibra assets, confirms canonical survivor with Business Owner, links them via RelationApi, and retires the duplicate.</bpmn:documentation>
+    <bpmn:laneSet id="duplicateAssetDetectionMerge_lanes">
+      <bpmn:lane id="lane_Catalog_Steward" name="Catalog Steward">
+        <bpmn:flowNodeRef>start_dup</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_unique</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_distinct</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_merged</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Business_Owner" name="Business Owner">
+        <bpmn:flowNodeRef>confirm_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_merge</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>find_dups</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_dups</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>apply_merge</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_dup" name="Check for duplicates" flowable:initiator="startUser" flowable:formKey="duplicateSearchForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="replacesRelationTypeId" name="Replaces Relation Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000007004" />
+        <flowable:formProperty id="obsoleteStatusId" name="Obsolete Status UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005011" />
+        <flowable:formProperty id="ownerUserExpression" name="Business Owner Expression" type="string" readable="false" default="{role(Owner)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="find_dups" name="Search matching assets" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.MatchMode
+import com.collibra.dgc.core.api.dto.instance.asset.FindAssetsRequest
+
+String candidateId = (execution.getVariable("assetId") as String).trim()
+String keyword = (execution.getVariable("searchTerm") as String).trim()
+def matches = assetApi.findAssets(FindAssetsRequest.builder()
+    .name(keyword)
+    .nameMatchMode(MatchMode.ANYWHERE)
+    .limit(50)
+    .build()).getResults() ?: []
+def others = matches.findAll { it.getId().toString() != candidateId }
+execution.setVariable("duplicateCount", others.size())
+execution.setVariable("duplicatesFound", !others.isEmpty())
+execution.setVariable("duplicateSummary", others.collect { it.getName() + " (" + it.getId() + ")" }.join("; "))]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_dups" name="Duplicates found?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="confirm_merge" name="Owner confirms survivor asset" flowable:formKey="duplicateMergeDecisionForm" flowable:candidateUsers="${ownerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_merge" name="Consolidate?" default="f7">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="apply_merge" name="Link survivor &amp; mark duplicate Obsolete" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.asset.ChangeAssetRequest
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def dupUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String survivorRaw = (execution.getVariable("survivorAssetId") ?: "") as String
+if (survivorRaw.trim()) {
+    relationApi.addRelation(AddRelationRequest.builder()
+        .sourceId(string2Uuid(survivorRaw.trim()))
+        .targetId(dupUuid)
+        .typeId(string2Uuid((execution.getVariable("replacesRelationTypeId") as String).trim()))
+        .build())
+}
+assetApi.changeAsset(ChangeAssetRequest.builder()
+    .id(dupUuid)
+    .statusId(string2Uuid((execution.getVariable("obsoleteStatusId") as String).trim()))
+    .build())
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(dupUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("Consolidated duplicate into survivor " + survivorRaw + ": " + (execution.getVariable("mergeNotes") ?: ""))
+    .build())
+execution.setVariable("duplicateConsolidated", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_unique" name="No duplicates">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_distinct" name="Confirmed distinct">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_merged" name="Duplicate consolidated">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_dup" targetRef="find_dups" />
+    <bpmn:sequenceFlow id="f2" sourceRef="find_dups" targetRef="gw_dups" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_dups" targetRef="confirm_merge" name="Matches found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${duplicatesFound == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_dups" targetRef="end_unique" name="Unique">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${duplicatesFound != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="confirm_merge" targetRef="gw_merge" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_merge" targetRef="apply_merge" name="Consolidate">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${mergeDecision == 'consolidate'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7" sourceRef="gw_merge" targetRef="end_distinct" name="Keep distinct">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${mergeDecision != 'consolidate'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8" sourceRef="apply_merge" targetRef="end_merged" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="duplicateAssetDetectionMerge_diagram">
+    <bpmndi:BPMNPlane id="duplicateAssetDetectionMerge_plane" bpmnElement="duplicateAssetDetectionMerge_collaboration">
+      <bpmndi:BPMNShape id="duplicateAssetDetectionMerge_pool_di" bpmnElement="duplicateAssetDetectionMerge_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1590" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Catalog_Steward_di" bpmnElement="lane_Catalog_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Business_Owner_di" bpmnElement="lane_Business_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1560" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_dup_di" bpmnElement="start_dup">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="find_dups_di" bpmnElement="find_dups">
+        <dc:Bounds x="250" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_dups_di" bpmnElement="gw_dups">
+        <dc:Bounds x="480" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="confirm_merge_di" bpmnElement="confirm_merge">
+        <dc:Bounds x="660" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_merge_di" bpmnElement="gw_merge">
+        <dc:Bounds x="890" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="apply_merge_di" bpmnElement="apply_merge">
+        <dc:Bounds x="1080" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_unique_di" bpmnElement="end_unique">
+        <dc:Bounds x="660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_distinct_di" bpmnElement="end_distinct">
+        <dc:Bounds x="1080" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_merged_di" bpmnElement="end_merged">
+        <dc:Bounds x="1310" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="296" />
+        <di:waypoint x="314" y="296" />
+        <di:waypoint x="314" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="378" y="490" />
+        <di:waypoint x="480" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="530" y="490" />
+        <di:waypoint x="595" y="490" />
+        <di:waypoint x="595" y="320" />
+        <di:waypoint x="660" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="505" y="465" />
+        <di:waypoint x="505" y="303" />
+        <di:waypoint x="678" y="303" />
+        <di:waypoint x="678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="788" y="320" />
+        <di:waypoint x="890" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="940" y="320" />
+        <di:waypoint x="1010" y="320" />
+        <di:waypoint x="1010" y="490" />
+        <di:waypoint x="1080" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="915" y="295" />
+        <di:waypoint x="915" y="218" />
+        <di:waypoint x="1098" y="218" />
+        <di:waypoint x="1098" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="1144" y="450" />
+        <di:waypoint x="1144" y="296" />
+        <di:waypoint x="1328" y="296" />
+        <di:waypoint x="1328" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

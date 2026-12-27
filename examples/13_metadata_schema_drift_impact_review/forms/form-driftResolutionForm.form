@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "driftResolutionForm",
+    "modelType": "form",
+    "name": "Schema Drift Sign-Off",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Sign-Off",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "downstreamImpactCount",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Downstream Linked Assets",
+          "size": 12,
+          "type": "text",
+          "value": "{{downstreamImpactCount}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Accept Schema Update",
+                "value": "accept_drift"
+              },
+              {
+                "text": "Block Release & Open Issue",
+                "value": "open_blocker"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "driftResolution",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Resolution",
+          "size": 12,
+          "type": "select",
+          "value": "{{driftResolution}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "resolutionNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Technical Steward Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{resolutionNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

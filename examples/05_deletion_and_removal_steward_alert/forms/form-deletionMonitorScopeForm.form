@@ -1,0 +1,70 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "deletionMonitorScopeForm",
+    "modelType": "form",
+    "name": "Deletion & Removal Alert Scope",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Check Deletions",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "check",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "contextResourceId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Monitored Community/Domain/Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{contextResourceId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "24",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "lookbackHours",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Activity Lookback Window (Hours)",
+          "size": 12,
+          "type": "text",
+          "value": "{{lookbackHours}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

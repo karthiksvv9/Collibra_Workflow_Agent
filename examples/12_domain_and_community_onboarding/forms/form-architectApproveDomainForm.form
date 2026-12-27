@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "architectApproveDomainForm",
+    "modelType": "form",
+    "name": "Operating Model Architect Review",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Review",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve & Provision",
+                "value": "approve"
+              },
+              {
+                "text": "Reject",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "architectDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Architect Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{architectDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "architectNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Operating Model Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{architectNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

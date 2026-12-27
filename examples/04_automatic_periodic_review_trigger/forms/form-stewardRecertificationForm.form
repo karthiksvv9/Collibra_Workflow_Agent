@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "stewardRecertificationForm",
+    "modelType": "form",
+    "name": "Periodic Asset Recertification",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Complete Review",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "complete",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "overdueAssetsSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Assets Due for Periodic Review",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{overdueAssetsSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Recertify & Reset Next Review Date",
+                "value": "recertify"
+              },
+              {
+                "text": "Flag for Metadata Remediation",
+                "value": "needs_update"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "recertificationDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Recertification Outcome",
+          "size": 12,
+          "type": "select",
+          "value": "{{recertificationDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "reviewNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Review Evidence / Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{reviewNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

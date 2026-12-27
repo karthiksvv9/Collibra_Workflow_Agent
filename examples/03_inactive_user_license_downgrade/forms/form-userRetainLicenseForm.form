@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "description": "You have rarely visited Collibra recently. Confirm whether you still require an AUTHOR license.",
+    "flowableDesignVersion": 3110,
+    "key": "userRetainLicenseForm",
+    "modelType": "form",
+    "name": "Confirm Active Author License Need",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Response",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "inactivitySummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Your Observed Collibra Activity",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{inactivitySummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Yes - Retain AUTHOR License (justify below)",
+                "value": "keep_author"
+              },
+              {
+                "text": "No - Downgrade me to CONSUMER",
+                "value": "downgrade_consumer"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "userRetentionChoice",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Do you still need an AUTHOR license?",
+          "size": 12,
+          "type": "select",
+          "value": "{{userRetentionChoice}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "retentionJustification",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Business Justification (if keeping AUTHOR)",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{retentionJustification}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

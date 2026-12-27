@@ -1,0 +1,129 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "duplicateMergeDecisionForm",
+    "modelType": "form",
+    "name": "Confirm Canonical Asset & Merge",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Apply Decision",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "apply",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "duplicateSummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Potential Duplicates Found",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{duplicateSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Deprecate Duplicate & Link to Survivor",
+                "value": "consolidate"
+              },
+              {
+                "text": "Keep Separate (Not Duplicate)",
+                "value": "distinct"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "mergeDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Action",
+          "size": 12,
+          "type": "select",
+          "value": "{{mergeDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "survivorAssetId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Canonical Survivor Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{survivorAssetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "mergeNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Consolidation Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{mergeNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

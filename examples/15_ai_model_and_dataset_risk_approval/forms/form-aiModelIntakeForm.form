@@ -1,0 +1,133 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "aiModelIntakeForm",
+    "modelType": "form",
+    "name": "AI Model Governance Intake",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit AI Model",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "AI Model Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "trainingDatasetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Primary Training Dataset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{trainingDatasetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Minimal Risk",
+                "value": "minimal"
+              },
+              {
+                "text": "Limited Risk",
+                "value": "limited"
+              },
+              {
+                "text": "High Risk",
+                "value": "high"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "aiRiskTier",
+          "ignore": false,
+          "isRequired": true,
+          "label": "EU AI Act / Internal Risk Tier",
+          "size": 12,
+          "type": "select",
+          "value": "{{aiRiskTier}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "modelCardSummary",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Model Purpose & Bias Controls",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{modelCardSummary}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

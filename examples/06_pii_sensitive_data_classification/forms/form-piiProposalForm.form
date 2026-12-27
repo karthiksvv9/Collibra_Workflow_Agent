@@ -1,0 +1,137 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "piiProposalForm",
+    "modelType": "form",
+    "name": "PII Classification Proposal",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Classification",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Column / Data Asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "PII - High",
+                "value": "PII-High"
+              },
+              {
+                "text": "PCI",
+                "value": "PCI"
+              },
+              {
+                "text": "PHI",
+                "value": "PHI"
+              },
+              {
+                "text": "Internal",
+                "value": "Internal"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "proposedSensitivity",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Proposed Classification",
+          "size": 12,
+          "type": "select",
+          "value": "{{proposedSensitivity}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-checkbox",
+            "stencilSuperIds": [
+              "cloud-checkbox",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "maskingRequired",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Dynamic Masking Required?",
+          "size": 12,
+          "type": "boolean",
+          "value": "{{maskingRequired}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "evidenceNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Sample / Regex Detection Evidence",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{evidenceNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

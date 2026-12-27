@@ -1,0 +1,133 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "licenseAdminApprovalForm",
+    "modelType": "form",
+    "name": "License Downgrade Final Approval",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Execute Decision",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "execute",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "inactivitySummary",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Rarely Visiting Users Summary",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{inactivitySummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": false,
+          "id": "retentionJustification",
+          "ignore": false,
+          "isRequired": false,
+          "label": "User Justification",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{retentionJustification}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Downgrade to CONSUMER License",
+                "value": "downgrade_consumer"
+              },
+              {
+                "text": "Disable Dormant Account",
+                "value": "disable_user"
+              },
+              {
+                "text": "Approve Exemption (Keep AUTHOR)",
+                "value": "grant_exemption"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "adminDowngradeDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Final License Action",
+          "size": 12,
+          "type": "select",
+          "value": "{{adminDowngradeDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "adminNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Administrator Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{adminNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000031002",
+      "id": "codeValueAssetTypeId",
+      "name": "Code Value Asset Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000003114",
+      "id": "descriptionAttributeTypeId",
+      "name": "Description Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000007004",
+      "id": "crosswalkRelationTypeId",
+      "name": "Crosswalk Relation Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Data Steward)}",
+      "id": "refDataStewardExpression",
+      "name": "Ref Data Steward Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "referenceDataCodeValueChange.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "referenceDataCodeValueChange",
+  "process_name": "Reference Data Code Value Change Control",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "publish_code": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

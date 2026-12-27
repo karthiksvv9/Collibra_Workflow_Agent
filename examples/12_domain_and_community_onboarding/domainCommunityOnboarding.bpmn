@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="domainCommunityOnboarding_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="domainCommunityOnboarding_collaboration">
+    <bpmn:participant id="domainCommunityOnboarding_pool" name="Domain &amp; Sub-Community Onboarding" processRef="domainCommunityOnboarding" />
+  </bpmn:collaboration>
+  <bpmn:process id="domainCommunityOnboarding" name="Domain &amp; Sub-Community Onboarding" isExecutable="true">
+    <bpmn:documentation>Governs Collibra operating model expansion by creating approved Domains and assigning initial Data Stewards.</bpmn:documentation>
+    <bpmn:laneSet id="domainCommunityOnboarding_lanes">
+      <bpmn:lane id="lane_Business_Sponsor" name="Business Sponsor">
+        <bpmn:flowNodeRef>start_domain</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_onboarded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Governance_Architect" name="Governance Architect">
+        <bpmn:flowNodeRef>architect_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_arch</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>provision_domain</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_domain" name="Request new domain" flowable:initiator="startUser" flowable:formKey="domainOnboardForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="defaultDomainTypeId" name="Domain Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000030001" />
+        <flowable:formProperty id="stewardRoleId" name="Data Steward Role UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005040" />
+        <flowable:formProperty id="architectUserExpression" name="Architect Expression" type="string" readable="false" default="{role(Community Manager)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="architect_review" name="Architect validates operating model" flowable:formKey="architectApproveDomainForm" flowable:candidateUsers="${architectUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_arch" name="Approved?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="provision_domain" name="Create Domain &amp; assign steward" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.domain.AddDomainRequest
+import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def parentComm = string2Uuid((execution.getVariable("parentCommunityId") as String).trim())
+def domainType = string2Uuid((execution.getVariable("defaultDomainTypeId") as String).trim())
+def stewardId = string2Uuid((execution.getVariable("initialStewardId") as String).trim())
+def stewardRole = string2Uuid((execution.getVariable("stewardRoleId") as String).trim())
+
+def createdDomain = domainApi.addDomain(AddDomainRequest.builder()
+    .name((execution.getVariable("newDomainName") as String).trim())
+    .description((execution.getVariable("domainDescription") ?: "") as String)
+    .communityId(parentComm)
+    .typeId(domainType)
+    .build())
+
+responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
+    .resourceId(createdDomain.getId())
+    .resourceType(ResourceType.Domain)
+    .roleId(stewardRole)
+    .ownerId(stewardId)
+    .build())
+
+execution.setVariable("createdDomainId", createdDomain.getId().toString())
+loggerApi.info("Onboarded new Collibra domain " + createdDomain.getId() + " with steward " + stewardId)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_onboarded" name="Domain onboarded">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_rejected" name="Request rejected">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_domain" targetRef="architect_review" />
+    <bpmn:sequenceFlow id="f2" sourceRef="architect_review" targetRef="gw_arch" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_arch" targetRef="provision_domain" name="Approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${architectDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_arch" targetRef="end_rejected" name="Reject">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${architectDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="provision_domain" targetRef="end_onboarded" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="domainCommunityOnboarding_diagram">
+    <bpmndi:BPMNPlane id="domainCommunityOnboarding_plane" bpmnElement="domainCommunityOnboarding_collaboration">
+      <bpmndi:BPMNShape id="domainCommunityOnboarding_pool_di" bpmnElement="domainCommunityOnboarding_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1240" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Business_Sponsor_di" bpmnElement="lane_Business_Sponsor" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Governance_Architect_di" bpmnElement="lane_Governance_Architect" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_domain_di" bpmnElement="start_domain">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="architect_review_di" bpmnElement="architect_review">
+        <dc:Bounds x="300" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_arch_di" bpmnElement="gw_arch">
+        <dc:Bounds x="530" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="provision_domain_di" bpmnElement="provision_domain">
+        <dc:Bounds x="720" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_onboarded_di" bpmnElement="end_onboarded">
+        <dc:Bounds x="960" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_rejected_di" bpmnElement="end_rejected">
+        <dc:Bounds x="720" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="213" y="123" />
+        <di:waypoint x="213" y="320" />
+        <di:waypoint x="300" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="428" y="320" />
+        <di:waypoint x="530" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="650" y="320" />
+        <di:waypoint x="650" y="490" />
+        <di:waypoint x="720" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="555" y="295" />
+        <di:waypoint x="555" y="218" />
+        <di:waypoint x="738" y="218" />
+        <di:waypoint x="738" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="784" y="450" />
+        <di:waypoint x="784" y="296" />
+        <di:waypoint x="978" y="296" />
+        <di:waypoint x="978" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

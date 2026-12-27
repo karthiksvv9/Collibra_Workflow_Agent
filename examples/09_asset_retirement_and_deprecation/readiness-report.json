@@ -1,0 +1,42 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000005011",
+      "id": "obsoleteStatusId",
+      "name": "Obsolete Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Owner)}",
+      "id": "ownerUserExpression",
+      "name": "Data Owner Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "assetRetirementAndDeprecation.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "assetRetirementAndDeprecation",
+  "process_name": "Asset Retirement & Lineage Impact Governance",
+  "ready": true,
+  "script_count": 2,
+  "script_results": {
+    "apply_retirement": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_impact": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

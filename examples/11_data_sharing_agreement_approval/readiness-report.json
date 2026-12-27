@@ -1,0 +1,60 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000006010",
+      "id": "dsaDomainId",
+      "name": "DSA Domain UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000031101",
+      "id": "dsaAssetTypeId",
+      "name": "DSA Asset Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000007004",
+      "id": "governsRelationTypeId",
+      "name": "Governs Relation Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "clausesAttributeTypeId",
+      "name": "Clauses Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Privacy Steward)}",
+      "id": "legalUserExpression",
+      "name": "Legal Reviewer Expression",
+      "type": "string"
+    },
+    {
+      "default": "{role(Owner)}",
+      "id": "ownerUserExpression",
+      "name": "Data Owner Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "dataSharingAgreementApproval.zip",
+  "form_count": 3,
+  "process_count": 1,
+  "process_id": "dataSharingAgreementApproval",
+  "process_name": "Data Sharing Agreement (DSA) Approval",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "create_dsa_asset": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

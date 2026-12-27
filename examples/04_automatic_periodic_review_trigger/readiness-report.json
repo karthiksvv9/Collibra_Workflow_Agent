@@ -1,0 +1,66 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "180",
+      "id": "reviewCycleDays",
+      "name": "Review Cycle Days",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000005020",
+      "id": "underReviewStatusId",
+      "name": "Under Review Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000005009",
+      "id": "approvedStatusId",
+      "name": "Approved Status UUID",
+      "type": "string"
+    },
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "lastReviewDateAttributeTypeId",
+      "name": "Last Review Audit Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Data Steward)}",
+      "id": "stewardUserExpression",
+      "name": "Steward Candidate Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "automaticPeriodicReviewTrigger.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "automaticPeriodicReviewTrigger",
+  "process_name": "Automatic Periodic Asset Review Trigger",
+  "ready": true,
+  "script_count": 3,
+  "script_results": {
+    "finalize_recertification": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "scan_stale_assets": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    },
+    "trigger_review_status": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

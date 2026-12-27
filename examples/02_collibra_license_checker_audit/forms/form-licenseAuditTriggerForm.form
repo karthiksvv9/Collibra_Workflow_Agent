@@ -1,0 +1,93 @@
+{
+  "metadata": {
+    "description": "Configure scope and threshold for Collibra Author/Consumer license utilization check.",
+    "flowableDesignVersion": 3110,
+    "key": "licenseAuditTriggerForm",
+    "modelType": "form",
+    "name": "License Audit Scope",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Run License Audit",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "run_audit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "departmentFilter",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Department Filter (leave blank for all)",
+          "size": 12,
+          "type": "text",
+          "value": "{{departmentFilter}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "100",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "authorSeatQuota",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Licensed Author Seat Quota",
+          "size": 12,
+          "type": "text",
+          "value": "{{authorSeatQuota}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "defaultValue": "85",
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "utilizationWarnPct",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Warning Threshold (%)",
+          "size": 12,
+          "type": "text",
+          "value": "{{utilizationWarnPct}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

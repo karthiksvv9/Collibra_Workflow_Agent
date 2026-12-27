@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="dataRetentionPolicyException_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="dataRetentionPolicyException_collaboration">
+    <bpmn:participant id="dataRetentionPolicyException_pool" name="Data Retention Policy Exception" processRef="dataRetentionPolicyException" />
+  </bpmn:collaboration>
+  <bpmn:process id="dataRetentionPolicyException" name="Data Retention Policy Exception" isExecutable="true">
+    <bpmn:documentation>Governs time-bound data retention policy exceptions with Legal/Compliance ruling and audit attribute stamping.</bpmn:documentation>
+    <bpmn:laneSet id="dataRetentionPolicyException_lanes">
+      <bpmn:lane id="lane_Data_Owner" name="Data Owner">
+        <bpmn:flowNodeRef>start_ret_exc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_granted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_denied</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Legal_Compliance" name="Legal / Compliance">
+        <bpmn:flowNodeRef>compliance_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_exc_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>record_exception</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_ret_exc" name="Request retention exception" flowable:initiator="startUser" flowable:formKey="retentionExceptionForm" flowable:formFieldValidation="false">
+      <bpmn:extensionElements>
+        <flowable:formProperty id="exceptionAttributeTypeId" name="Exception Attribute Type UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000003116" />
+        <flowable:formProperty id="complianceUserExpression" name="Compliance Officer Expression" type="string" readable="false" default="{role(Privacy Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="compliance_review" name="Legal/Compliance evaluates exception" flowable:formKey="retentionComplianceReviewForm" flowable:candidateUsers="${complianceUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_exc_ok" name="Exception granted?" default="f4">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="record_exception" name="Stamp exception attribute &amp; audit" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.attribute.AddAttributeRequest
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def assetUuid = string2Uuid((execution.getVariable("assetId") as String).trim())
+String details = "Retention Exception (" + execution.getVariable("requestedExtensionMonths") + "m): " + (execution.getVariable("compensatingControls") ?: "")
+attributeApi.addAttribute(AddAttributeRequest.builder()
+    .assetId(assetUuid)
+    .typeId(string2Uuid((execution.getVariable("exceptionAttributeTypeId") as String).trim()))
+    .value(details)
+    .build())
+commentApi.addComment(AddCommentRequest.builder()
+    .baseResourceId(assetUuid)
+    .baseResourceType(ResourceType.Asset)
+    .content("Approved " + details)
+    .build())
+execution.setVariable("retentionExceptionLogged", true)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_granted" name="Exception granted">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_denied" name="Exception denied">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start_ret_exc" targetRef="compliance_review" />
+    <bpmn:sequenceFlow id="f2" sourceRef="compliance_review" targetRef="gw_exc_ok" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gw_exc_ok" targetRef="record_exception" name="Granted">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${complianceDecision == 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="gw_exc_ok" targetRef="end_denied" name="Denied">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${complianceDecision != 'approve'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="record_exception" targetRef="end_granted" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="dataRetentionPolicyException_diagram">
+    <bpmndi:BPMNPlane id="dataRetentionPolicyException_plane" bpmnElement="dataRetentionPolicyException_collaboration">
+      <bpmndi:BPMNShape id="dataRetentionPolicyException_pool_di" bpmnElement="dataRetentionPolicyException_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="1240" height="625" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Owner_di" bpmnElement="lane_Data_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Legal_Compliance_di" bpmnElement="lane_Legal_Compliance" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="1210" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_ret_exc_di" bpmnElement="start_ret_exc">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="compliance_review_di" bpmnElement="compliance_review">
+        <dc:Bounds x="300" y="280" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_exc_ok_di" bpmnElement="gw_exc_ok">
+        <dc:Bounds x="530" y="295" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="record_exception_di" bpmnElement="record_exception">
+        <dc:Bounds x="720" y="450" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_granted_di" bpmnElement="end_granted">
+        <dc:Bounds x="960" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_denied_di" bpmnElement="end_denied">
+        <dc:Bounds x="720" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="126" y="123" />
+        <di:waypoint x="213" y="123" />
+        <di:waypoint x="213" y="320" />
+        <di:waypoint x="300" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="428" y="320" />
+        <di:waypoint x="530" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="650" y="320" />
+        <di:waypoint x="650" y="490" />
+        <di:waypoint x="720" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="555" y="295" />
+        <di:waypoint x="555" y="218" />
+        <di:waypoint x="738" y="218" />
+        <di:waypoint x="738" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="784" y="450" />
+        <di:waypoint x="784" y="296" />
+        <di:waypoint x="978" y="296" />
+        <di:waypoint x="978" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,36 @@
+{
+  "api_v2_compliant": true,
+  "blocking_issues": [],
+  "called_elements": [],
+  "config_variables": [
+    {
+      "default": "00000000-0000-0000-0000-000000003116",
+      "id": "exceptionAttributeTypeId",
+      "name": "Exception Attribute Type UUID",
+      "type": "string"
+    },
+    {
+      "default": "{role(Privacy Steward)}",
+      "id": "complianceUserExpression",
+      "name": "Compliance Officer Expression",
+      "type": "string"
+    }
+  ],
+  "file_name": "dataRetentionPolicyException.zip",
+  "form_count": 2,
+  "process_count": 1,
+  "process_id": "dataRetentionPolicyException",
+  "process_name": "Data Retention Policy Exception",
+  "ready": true,
+  "script_count": 1,
+  "script_results": {
+    "record_exception": {
+      "ok": true,
+      "skipped": false,
+      "standards": [],
+      "stderr": ""
+    }
+  },
+  "target_namespace": "http://www.collibra.com/apiv2",
+  "warnings": []
+}

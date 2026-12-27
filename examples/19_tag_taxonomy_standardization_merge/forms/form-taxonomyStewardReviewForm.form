@@ -1,0 +1,85 @@
+{
+  "metadata": {
+    "description": "",
+    "flowableDesignVersion": 3110,
+    "key": "taxonomyStewardReviewForm",
+    "modelType": "form",
+    "name": "Taxonomy Steward Tag Approval",
+    "palette": "flowable-core-form-palette",
+    "version": "1"
+  },
+  "outcomes": [
+    {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
+      "label": "Submit Decision",
+      "navigationUrl": "",
+      "primary": true,
+      "value": "submit",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve & Merge Tags",
+                "value": "merge"
+              },
+              {
+                "text": "Reject Merge",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "tagMergeDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{tagMergeDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "taxonomyNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Steward Notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{taxonomyNotes}}",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

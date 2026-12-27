@@ -1,0 +1,655 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="ineffectiveResponsibilityRemediation_definitions" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">
+  <bpmn:collaboration id="ineffectiveResponsibilityRemediation_collaboration">
+    <bpmn:participant id="ineffectiveResponsibilityRemediation_pool" name="Ineffective Responsibility Remediation" processRef="ineffectiveResponsibilityRemediation" />
+  </bpmn:collaboration>
+  <bpmn:process id="ineffectiveResponsibilityRemediation" name="Ineffective Responsibility Remediation" isExecutable="true">
+    <bpmn:documentation>Collibra Ineffective Responsibility Remediation workflow (API v2). Detects ineffective responsibilities (disabled/deactivated users, empty user groups, or missing mandatory roles), routes findings to the Data Governance Steward, validates and collects replacement owner acceptance, supports escalation via escalationProcess and Community Manager override, remediates via ResponsibilityApi, logs audit comments via CommentApi, and notifies stakeholders.
+
+Master prompt: Create an Ineffective Responsibility Remediation workflow in Collibra.
+
+Retrieved RAG context excerpt:
+Official Collibra ResponsibilityApi &amp; UserApi v2 reference.</bpmn:documentation>
+    <bpmn:laneSet id="ineffectiveResponsibilityRemediation_lanes">
+      <bpmn:lane id="lane_Initiator_Governance_Admin" name="Initiator / Governance Admin">
+        <bpmn:flowNodeRef>start_ineffective_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_all_effective</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_remediated</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_dismissed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Data_Governance_Steward" name="Data Governance Steward">
+        <bpmn:flowNodeRef>steward_review_remediation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_remediation_action</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Proposed_New_Owner" name="Proposed New Owner">
+        <bpmn:flowNodeRef>proposed_owner_accept</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_owner_accepted</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Escalation_Community_Manager" name="Escalation / Community Manager">
+        <bpmn:flowNodeRef>call_escalation_workflow</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>community_manager_override</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_manager_decision</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_Collibra_Automation" name="Collibra Automation">
+        <bpmn:flowNodeRef>scan_ineffective_responsibilities</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_ineffective_found</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>log_no_action_audit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>prepare_owner_acceptance</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_proposed_owner_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>reassign_responsibility</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>remove_ineffective_responsibilities</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_api_remediation_ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>technical_remediation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>record_audit_and_notify</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start_ineffective_check" name="Start ineffective responsibility check" flowable:initiator="startUser" flowable:formKey="ineffectiveResponsibilityIntakeForm" flowable:formFieldValidation="false">
+      <bpmn:documentation>Triggers ineffective responsibility audit for a Collibra asset, domain, or community.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <flowable:formProperty id="mandatoryRoleId" name="Mandatory Governance Role UUID" type="string" readable="false" default="00000000-0000-0000-0000-000000005040" />
+        <flowable:formProperty id="includeInherited" name="Include Inherited Responsibilities" type="string" readable="false" default="true" />
+        <flowable:formProperty id="targetResourceTypeName" name="Target Resource Type (Asset, Domain, Community)" type="string" readable="false" default="Asset" />
+        <flowable:formProperty id="stewardUserExpression" name="Data Steward Candidate Expression" type="string" readable="false" default="{role(Data Steward)}" />
+        <flowable:formProperty id="communityManagerUserExpression" name="Community Manager Candidate Expression" type="string" readable="false" default="{role(Community Manager)}" />
+        <flowable:formProperty id="technicalStewardUserExpression" name="Technical Steward Candidate Expression" type="string" readable="false" default="{role(Technical Steward)}" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>flow_start_scan</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="scan_ineffective_responsibilities" name="Scan ineffective responsibilities" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Queries ResponsibilityApi and UserApi to identify disabled/inactive owners, empty user groups, or missing mandatory roles.</bpmn:documentation>
+      <bpmn:incoming>flow_start_scan</bpmn:incoming>
+      <bpmn:outgoing>flow_scan_gw</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.responsibility.FindResponsibilitiesRequest
+import com.collibra.dgc.core.api.dto.user.FindUsersRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+def rawResourceId = execution.getVariable("assetId") ?: item?.id
+if (rawResourceId == null || rawResourceId.toString().trim().isEmpty()) {
+    throw new IllegalArgumentException("Target resource UUID (assetId or business item) is required.")
+}
+def resourceUuid = rawResourceId instanceof String ? string2Uuid(rawResourceId.trim()) : rawResourceId
+String mandatoryRoleRaw = (execution.getVariable("mandatoryRoleId") ?: "") as String
+boolean includeInherited = !"false".equalsIgnoreCase((execution.getVariable("includeInherited") ?: "true").toString())
+
+def reqBuilder = FindResponsibilitiesRequest.builder()
+    .resourceIds([resourceUuid])
+    .includeInherited(includeInherited)
+    .excludeEmptyGroups(false)
+    .limit(500)
+if (mandatoryRoleRaw.trim()) {
+    reqBuilder.roleIds([string2Uuid(mandatoryRoleRaw.trim())])
+}
+
+def responsibilities = responsibilityApi.findResponsibilities(reqBuilder.build()).getResults() ?: []
+def ineffectiveIds = []
+def findings = []
+int effectiveCount = 0
+
+responsibilities.each { resp ->
+    def ownerRef = resp.getOwner()
+    def roleRef = resp.getRole()
+    String roleName = roleRef ? (roleRef.getName() ?: roleRef.getId().toString()) : "UnknownRole"
+    if (ownerRef == null || ownerRef.getId() == null) {
+        ineffectiveIds.add(resp.getId().toString())
+        findings.add("Missing owner on role " + roleName + " (responsibility " + resp.getId() + ")")
+        return
+    }
+    def ownerType = ownerRef.getResourceType()
+    if (ownerType == ResourceType.User) {
+        try {
+            def userObj = userApi.getUser(ownerRef.getId())
+            boolean active = userObj != null && userObj.isEnabled() && (userObj.isActivated() == null || userObj.isActivated())
+            if (!active) {
+                ineffectiveIds.add(resp.getId().toString())
+                String uname = userObj ? userObj.getUserName() : ownerRef.getId().toString()
+                findings.add("Disabled/inactive user '" + uname + "' holds role " + roleName)
+            } else {
+                effectiveCount++
+            }
+        } catch (Exception ex) {
+            ineffectiveIds.add(resp.getId().toString())
+            findings.add("Unresolvable user " + ownerRef.getId() + " on role " + roleName + ": " + ex.getMessage())
+        }
+    } else if (ownerType == ResourceType.UserGroup) {
+        def groupUsers = userApi.findUsers(FindUsersRequest.builder()
+            .groupId(ownerRef.getId())
+            .includeDisabled(false)
+            .limit(1)
+            .build()).getResults() ?: []
+        if (groupUsers.isEmpty()) {
+            ineffectiveIds.add(resp.getId().toString())
+            findings.add("Empty or disabled-only user group " + ownerRef.getId() + " holds role " + roleName)
+        } else {
+            effectiveCount++
+        }
+    } else {
+        effectiveCount++
+    }
+}
+
+if (responsibilities.isEmpty() && mandatoryRoleRaw.trim()) {
+    findings.add("No direct or inherited responsibility assigned for mandatory role " + mandatoryRoleRaw.trim())
+}
+
+boolean ineffectiveFound = !ineffectiveIds.isEmpty() || (responsibilities.isEmpty() && mandatoryRoleRaw.trim())
+execution.setVariable("assetId", resourceUuid.toString())
+execution.setVariable("ineffectiveFound", ineffectiveFound)
+execution.setVariable("ineffectiveCount", ineffectiveIds.size())
+execution.setVariable("effectiveCount", effectiveCount)
+execution.setVariable("ineffectiveResponsibilityIds", ineffectiveIds.join(","))
+execution.setVariable("ineffectiveSummary", findings.isEmpty() ? "All responsibilities are effective." : findings.join("; "))
+if (mandatoryRoleRaw.trim() && !execution.getVariable("targetRoleId")) {
+    execution.setVariable("targetRoleId", mandatoryRoleRaw.trim())
+}
+loggerApi.info("Ineffective responsibility scan completed for " + resourceUuid + ": found=" + ineffectiveFound + ", count=" + ineffectiveIds.size())]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_ineffective_found" name="Ineffective found?" default="flow_none_to_audit">
+      <bpmn:documentation>Routes to steward remediation when ineffective responsibilities are detected, otherwise logs clean audit.</bpmn:documentation>
+      <bpmn:incoming>flow_scan_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_found_to_steward</bpmn:outgoing>
+      <bpmn:outgoing>flow_none_to_audit</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="log_no_action_audit" name="Log effective audit and notify" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Records clean responsibility audit status and notifies initiator when no ineffective responsibilities exist.</bpmn:documentation>
+      <bpmn:incoming>flow_none_to_audit</bpmn:incoming>
+      <bpmn:outgoing>flow_audit_to_effective_end</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+execution.setVariable("finalRemediationStatus", "all_effective")
+execution.setVariable("auditCommentRecorded", false)
+loggerApi.info("Responsibility audit passed for resource " + resourceIdRaw + "; all responsibilities are effective.")]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_all_effective" name="All responsibilities effective">
+      <bpmn:incoming>flow_audit_to_effective_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="steward_review_remediation" name="Steward review &amp; remediation decision" flowable:formKey="ineffectiveStewardReviewForm" flowable:candidateUsers="${stewardUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:documentation>Steward inspects ineffective responsibility findings and chooses Reassign, Remove Only, Escalate, or Dismiss.</bpmn:documentation>
+      <bpmn:incoming>flow_found_to_steward</bpmn:incoming>
+      <bpmn:incoming>flow_owner_invalid_rework</bpmn:incoming>
+      <bpmn:incoming>flow_owner_declined_rework</bpmn:incoming>
+      <bpmn:incoming>flow_tech_retry_steward</bpmn:incoming>
+      <bpmn:outgoing>flow_steward_gw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_remediation_action" name="Remediation action" default="flow_action_dismiss">
+      <bpmn:incoming>flow_steward_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_action_reassign</bpmn:outgoing>
+      <bpmn:outgoing>flow_action_remove</bpmn:outgoing>
+      <bpmn:outgoing>flow_action_escalate</bpmn:outgoing>
+      <bpmn:outgoing>flow_action_dismiss</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="prepare_owner_acceptance" name="Validate proposed owner" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Verifies the proposed replacement owner is enabled and activated via UserApi and builds candidate expression.</bpmn:documentation>
+      <bpmn:incoming>flow_action_reassign</bpmn:incoming>
+      <bpmn:outgoing>flow_validate_owner_gw</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+String proposedOwnerRaw = (execution.getVariable("proposedNewOwnerId") ?: "") as String
+if (!proposedOwnerRaw.trim()) {
+    execution.setVariable("proposedOwnerValid", false)
+    execution.setVariable("ownerValidationMessage", "No replacement owner was selected.")
+    loggerApi.warn("Proposed new owner is empty; routing back to Data Governance Steward.")
+} else {
+    try {
+        def candidateUser = userApi.getUser(string2Uuid(proposedOwnerRaw.trim()))
+        boolean active = candidateUser != null && candidateUser.isEnabled() && (candidateUser.isActivated() == null || candidateUser.isActivated())
+        if (active && candidateUser.getUserName()) {
+            execution.setVariable("proposedOwnerValid", true)
+            execution.setVariable("proposedNewOwnerUsername", candidateUser.getUserName())
+            execution.setVariable("proposedOwnerUserExpression", "{user(" + candidateUser.getUserName() + ")}")
+            execution.setVariable("ownerValidationMessage", "Validated active replacement owner: " + candidateUser.getUserName())
+        } else {
+            execution.setVariable("proposedOwnerValid", false)
+            execution.setVariable("ownerValidationMessage", "Selected replacement owner is disabled or not activated.")
+            loggerApi.warn("Selected replacement owner " + proposedOwnerRaw + " is inactive.")
+        }
+    } catch (Exception ex) {
+        execution.setVariable("proposedOwnerValid", false)
+        execution.setVariable("ownerValidationMessage", "Could not resolve proposed owner: " + ex.getMessage())
+        loggerApi.warn("Failed to validate proposed owner " + proposedOwnerRaw + ": " + ex.getMessage())
+    }
+}]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_proposed_owner_valid" name="Proposed owner active?" default="flow_owner_invalid_rework">
+      <bpmn:incoming>flow_validate_owner_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_owner_valid_accept</bpmn:outgoing>
+      <bpmn:outgoing>flow_owner_invalid_rework</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="proposed_owner_accept" name="Proposed owner acceptance" flowable:formKey="ownerAcceptanceForm" flowable:candidateUsers="${proposedOwnerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:documentation>Proposed replacement owner accepts or declines the new responsibility assignment.</bpmn:documentation>
+      <bpmn:incoming>flow_owner_valid_accept</bpmn:incoming>
+      <bpmn:outgoing>flow_owner_decision_gw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_owner_accepted" name="Owner accepted?" default="flow_owner_declined_rework">
+      <bpmn:incoming>flow_owner_decision_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_owner_accepted_apply</bpmn:outgoing>
+      <bpmn:outgoing>flow_owner_declined_rework</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:callActivity id="call_escalation_workflow" name="Run Collibra escalation workflow" calledElement="escalationProcess" flowable:calledElementType="key" flowable:inheritVariables="true" flowable:fallbackToDefaultTenant="true">
+      <bpmn:documentation>Invokes Collibra OOTB escalationProcess when stewardship cannot resolve ineffective ownership.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <flowable:in source="assetId" target="assetId" />
+        <flowable:in source="ineffectiveSummary" target="escalationReason" />
+        <flowable:in source="communityManagerUserExpression" target="reassignTaskUserExpression" />
+        <flowable:out source="escalationOutcome" target="escalationOutcome" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_action_escalate</bpmn:incoming>
+      <bpmn:outgoing>flow_escalation_to_manager</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:userTask id="community_manager_override" name="Community manager override decision" flowable:formKey="communityManagerDecisionForm" flowable:candidateUsers="${communityManagerUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:documentation>Community manager assigns a replacement owner, authorizes removal, or dismisses the finding.</bpmn:documentation>
+      <bpmn:incoming>flow_escalation_to_manager</bpmn:incoming>
+      <bpmn:outgoing>flow_manager_gw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_manager_decision" name="Manager decision" default="flow_manager_dismiss">
+      <bpmn:incoming>flow_manager_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_manager_assign</bpmn:outgoing>
+      <bpmn:outgoing>flow_manager_remove</bpmn:outgoing>
+      <bpmn:outgoing>flow_manager_dismiss</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="reassign_responsibility" name="Assign new owner &amp; remove ineffective" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Adds validated owner via ResponsibilityApi.addResponsibility and removes ineffective responsibility IDs.</bpmn:documentation>
+      <bpmn:incoming>flow_owner_accepted_apply</bpmn:incoming>
+      <bpmn:incoming>flow_manager_assign</bpmn:incoming>
+      <bpmn:outgoing>flow_reassign_api_gw</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+String newOwnerRaw = (execution.getVariable("proposedNewOwnerId") ?: "") as String
+String roleIdRaw = (execution.getVariable("targetRoleId") ?: execution.getVariable("mandatoryRoleId") ?: "") as String
+String resTypeName = (execution.getVariable("targetResourceTypeName") ?: "Asset") as String
+String idsCsv = (execution.getVariable("ineffectiveResponsibilityIds") ?: "") as String
+
+try {
+    if (!resourceIdRaw.trim() || !newOwnerRaw.trim() || !roleIdRaw.trim()) {
+        throw new IllegalArgumentException("assetId, proposedNewOwnerId, and targetRoleId are required for reassignment.")
+    }
+    ResourceType resType = ResourceType.fromString(resTypeName) ?: ResourceType.Asset
+    def added = responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
+        .resourceId(string2Uuid(resourceIdRaw.trim()))
+        .resourceType(resType)
+        .roleId(string2Uuid(roleIdRaw.trim()))
+        .ownerId(string2Uuid(newOwnerRaw.trim()))
+        .build())
+
+    def toRemove = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+    if (!toRemove.isEmpty()) {
+        responsibilityApi.removeResponsibilities(toRemove)
+    }
+
+    execution.setVariable("newResponsibilityId", added ? added.getId().toString() : "")
+    execution.setVariable("removedResponsibilityCount", toRemove.size())
+    execution.setVariable("apiRemediationSucceeded", true)
+    execution.setVariable("apiErrorMessage", "")
+    execution.setVariable("finalRemediationStatus", "reassigned")
+} catch (Exception ex) {
+    execution.setVariable("apiRemediationSucceeded", false)
+    execution.setVariable("apiErrorMessage", ex.getMessage() ?: "Responsibility reassignment failed.")
+    loggerApi.warn("Reassignment failed for resource " + resourceIdRaw + ": " + ex.getMessage())
+}]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="remove_ineffective_responsibilities" name="Remove ineffective responsibilities" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Removes ineffective responsibility records via ResponsibilityApi.removeResponsibilities.</bpmn:documentation>
+      <bpmn:incoming>flow_action_remove</bpmn:incoming>
+      <bpmn:incoming>flow_manager_remove</bpmn:incoming>
+      <bpmn:outgoing>flow_remove_api_gw</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+String idsCsv = (execution.getVariable("ineffectiveResponsibilityIds") ?: "") as String
+try {
+    def toRemove = idsCsv.split(",").collect { it.trim() }.findAll { !it.isEmpty() }.collect { string2Uuid(it) }
+    if (!toRemove.isEmpty()) {
+        responsibilityApi.removeResponsibilities(toRemove)
+    }
+    execution.setVariable("removedResponsibilityCount", toRemove.size())
+    execution.setVariable("apiRemediationSucceeded", true)
+    execution.setVariable("apiErrorMessage", "")
+    execution.setVariable("finalRemediationStatus", "removed")
+} catch (Exception ex) {
+    execution.setVariable("apiRemediationSucceeded", false)
+    execution.setVariable("apiErrorMessage", ex.getMessage() ?: "Failed to remove ineffective responsibilities.")
+    loggerApi.warn("Removal of ineffective responsibilities failed: " + ex.getMessage())
+}]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="gw_api_remediation_ok" name="API remediation succeeded?" default="flow_api_fail_remediate">
+      <bpmn:incoming>flow_reassign_api_gw</bpmn:incoming>
+      <bpmn:incoming>flow_remove_api_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_api_ok_audit</bpmn:outgoing>
+      <bpmn:outgoing>flow_api_fail_remediate</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="technical_remediation" name="Technical steward remediation" flowable:formKey="technicalRemediationForm" flowable:candidateUsers="${technicalStewardUserExpression}" flowable:formFieldValidation="false">
+      <bpmn:documentation>Technical steward resolves ResponsibilityApi errors and retries or routes back to steward review.</bpmn:documentation>
+      <bpmn:incoming>flow_api_fail_remediate</bpmn:incoming>
+      <bpmn:outgoing>flow_tech_retry_steward</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="record_audit_and_notify" name="Record audit comment &amp; notify" scriptFormat="groovy" flowable:autoStoreVariables="false">
+      <bpmn:documentation>Adds an audit comment via CommentApi.addComment and sends completion notification via Mail bean.</bpmn:documentation>
+      <bpmn:incoming>flow_api_ok_audit</bpmn:incoming>
+      <bpmn:outgoing>flow_audit_to_remediated_end</bpmn:outgoing>
+      <bpmn:script><![CDATA[// #importFile NONE
+import com.collibra.dgc.core.api.dto.instance.comment.AddCommentRequest
+import com.collibra.dgc.core.api.model.ResourceType
+
+String resourceIdRaw = (execution.getVariable("assetId") ?: "") as String
+String resTypeName = (execution.getVariable("targetResourceTypeName") ?: "Asset") as String
+String finalStatus = (execution.getVariable("finalRemediationStatus") ?: "remediated") as String
+String summary = (execution.getVariable("ineffectiveSummary") ?: "") as String
+String notes = (execution.getVariable("stewardJustification") ?: execution.getVariable("managerNotes") ?: "Remediation applied.") as String
+
+if (resourceIdRaw.trim()) {
+    ResourceType resType = ResourceType.fromString(resTypeName) ?: ResourceType.Asset
+    commentApi.addComment(AddCommentRequest.builder()
+        .baseResourceId(string2Uuid(resourceIdRaw.trim()))
+        .baseResourceType(resType)
+        .content("Ineffective Responsibility Remediation (" + finalStatus + "): " + summary + " | Notes: " + notes)
+        .build())
+}
+
+def initiatorName = execution.getVariable("startUser")
+if (initiatorName) {
+    def recipientIds = users.getUserIds("{user(" + initiatorName + ")}")
+    if (recipientIds && !recipientIds.isEmpty()) {
+        mail.sendMails(recipientIds, "workflow-notification", null, execution)
+    }
+}
+execution.setVariable("auditCommentRecorded", true)
+execution.setVariable("notificationSent", true)
+loggerApi.info("Ineffective responsibility remediation completed with status=" + finalStatus)]]></bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end_remediated" name="Ineffective responsibility remediated">
+      <bpmn:incoming>flow_audit_to_remediated_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="end_dismissed" name="Dismissed / no change">
+      <bpmn:incoming>flow_action_dismiss</bpmn:incoming>
+      <bpmn:incoming>flow_manager_dismiss</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_start_scan" sourceRef="start_ineffective_check" targetRef="scan_ineffective_responsibilities" name="Start scan" />
+    <bpmn:sequenceFlow id="flow_scan_gw" sourceRef="scan_ineffective_responsibilities" targetRef="gw_ineffective_found" name="Evaluated" />
+    <bpmn:sequenceFlow id="flow_found_to_steward" sourceRef="gw_ineffective_found" targetRef="steward_review_remediation" name="Ineffective found">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ineffectiveFound == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_none_to_audit" sourceRef="gw_ineffective_found" targetRef="log_no_action_audit" name="All effective">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ineffectiveFound != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_audit_to_effective_end" sourceRef="log_no_action_audit" targetRef="end_all_effective" name="Complete" />
+    <bpmn:sequenceFlow id="flow_steward_gw" sourceRef="steward_review_remediation" targetRef="gw_remediation_action" name="Decision submitted" />
+    <bpmn:sequenceFlow id="flow_action_reassign" sourceRef="gw_remediation_action" targetRef="prepare_owner_acceptance" name="Reassign owner">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${remediationAction == 'reassign'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_action_remove" sourceRef="gw_remediation_action" targetRef="remove_ineffective_responsibilities" name="Remove ineffective">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${remediationAction == 'remove_only'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_action_escalate" sourceRef="gw_remediation_action" targetRef="call_escalation_workflow" name="Escalate">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${remediationAction == 'escalate'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_action_dismiss" sourceRef="gw_remediation_action" targetRef="end_dismissed" name="Dismiss">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${remediationAction == 'dismiss'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_validate_owner_gw" sourceRef="prepare_owner_acceptance" targetRef="gw_proposed_owner_valid" name="Checked" />
+    <bpmn:sequenceFlow id="flow_owner_valid_accept" sourceRef="gw_proposed_owner_valid" targetRef="proposed_owner_accept" name="Owner active">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${proposedOwnerValid == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_owner_invalid_rework" sourceRef="gw_proposed_owner_valid" targetRef="steward_review_remediation" name="Owner inactive / rework">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${proposedOwnerValid != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_owner_decision_gw" sourceRef="proposed_owner_accept" targetRef="gw_owner_accepted" name="Response" />
+    <bpmn:sequenceFlow id="flow_owner_accepted_apply" sourceRef="gw_owner_accepted" targetRef="reassign_responsibility" name="Accepted">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerAcceptanceDecision == 'accept'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_owner_declined_rework" sourceRef="gw_owner_accepted" targetRef="steward_review_remediation" name="Declined / rework">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${ownerAcceptanceDecision != 'accept'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_escalation_to_manager" sourceRef="call_escalation_workflow" targetRef="community_manager_override" name="Escalated" />
+    <bpmn:sequenceFlow id="flow_manager_gw" sourceRef="community_manager_override" targetRef="gw_manager_decision" name="Override submitted" />
+    <bpmn:sequenceFlow id="flow_manager_assign" sourceRef="gw_manager_decision" targetRef="reassign_responsibility" name="Force assign">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${managerDecision == 'assign_owner'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_manager_remove" sourceRef="gw_manager_decision" targetRef="remove_ineffective_responsibilities" name="Authorize removal">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${managerDecision == 'remove_only'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_manager_dismiss" sourceRef="gw_manager_decision" targetRef="end_dismissed" name="Dismiss">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${managerDecision == 'dismiss'}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_reassign_api_gw" sourceRef="reassign_responsibility" targetRef="gw_api_remediation_ok" name="API result" />
+    <bpmn:sequenceFlow id="flow_remove_api_gw" sourceRef="remove_ineffective_responsibilities" targetRef="gw_api_remediation_ok" name="API result" />
+    <bpmn:sequenceFlow id="flow_api_ok_audit" sourceRef="gw_api_remediation_ok" targetRef="record_audit_and_notify" name="Success">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${apiRemediationSucceeded == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_api_fail_remediate" sourceRef="gw_api_remediation_ok" targetRef="technical_remediation" name="API failure">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${apiRemediationSucceeded != true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_tech_retry_steward" sourceRef="technical_remediation" targetRef="steward_review_remediation" name="Retry remediation" />
+    <bpmn:sequenceFlow id="flow_audit_to_remediated_end" sourceRef="record_audit_and_notify" targetRef="end_remediated" name="Done" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="ineffectiveResponsibilityRemediation_diagram">
+    <bpmndi:BPMNPlane id="ineffectiveResponsibilityRemediation_plane" bpmnElement="ineffectiveResponsibilityRemediation_collaboration">
+      <bpmndi:BPMNShape id="ineffectiveResponsibilityRemediation_pool_di" bpmnElement="ineffectiveResponsibilityRemediation_pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="2710" height="1080" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Initiator_Governance_Admin_di" bpmnElement="lane_Initiator_Governance_Admin" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="2680" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Data_Governance_Steward_di" bpmnElement="lane_Data_Governance_Steward" isHorizontal="true">
+        <dc:Bounds x="70" y="210" width="2680" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Proposed_New_Owner_di" bpmnElement="lane_Proposed_New_Owner" isHorizontal="true">
+        <dc:Bounds x="70" y="380" width="2680" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Escalation_Community_Manager_di" bpmnElement="lane_Escalation_Community_Manager" isHorizontal="true">
+        <dc:Bounds x="70" y="550" width="2680" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_Collibra_Automation_di" bpmnElement="lane_Collibra_Automation" isHorizontal="true">
+        <dc:Bounds x="70" y="720" width="2680" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_ineffective_check_di" bpmnElement="start_ineffective_check">
+        <dc:Bounds x="90" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scan_ineffective_responsibilities_di" bpmnElement="scan_ineffective_responsibilities">
+        <dc:Bounds x="230" y="785" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_ineffective_found_di" bpmnElement="gw_ineffective_found">
+        <dc:Bounds x="440" y="800" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="log_no_action_audit_di" bpmnElement="log_no_action_audit">
+        <dc:Bounds x="610" y="915" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_all_effective_di" bpmnElement="end_all_effective">
+        <dc:Bounds x="860" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="steward_review_remediation_di" bpmnElement="steward_review_remediation">
+        <dc:Bounds x="610" y="260" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_remediation_action_di" bpmnElement="gw_remediation_action">
+        <dc:Bounds x="840" y="275" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="prepare_owner_acceptance_di" bpmnElement="prepare_owner_acceptance">
+        <dc:Bounds x="1010" y="785" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_proposed_owner_valid_di" bpmnElement="gw_proposed_owner_valid">
+        <dc:Bounds x="1210" y="800" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="proposed_owner_accept_di" bpmnElement="proposed_owner_accept">
+        <dc:Bounds x="1360" y="430" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_owner_accepted_di" bpmnElement="gw_owner_accepted">
+        <dc:Bounds x="1590" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="call_escalation_workflow_di" bpmnElement="call_escalation_workflow">
+        <dc:Bounds x="1010" y="600" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="community_manager_override_di" bpmnElement="community_manager_override">
+        <dc:Bounds x="1230" y="600" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_manager_decision_di" bpmnElement="gw_manager_decision">
+        <dc:Bounds x="1450" y="615" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="reassign_responsibility_di" bpmnElement="reassign_responsibility">
+        <dc:Bounds x="1760" y="785" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="remove_ineffective_responsibilities_di" bpmnElement="remove_ineffective_responsibilities">
+        <dc:Bounds x="1760" y="915" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_api_remediation_ok_di" bpmnElement="gw_api_remediation_ok">
+        <dc:Bounds x="2010" y="800" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="technical_remediation_di" bpmnElement="technical_remediation">
+        <dc:Bounds x="2010" y="950" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="record_audit_and_notify_di" bpmnElement="record_audit_and_notify">
+        <dc:Bounds x="2220" y="785" width="128" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_remediated_di" bpmnElement="end_remediated">
+        <dc:Bounds x="2450" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dismissed_di" bpmnElement="end_dismissed">
+        <dc:Bounds x="1660" y="105" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_start_scan_di" bpmnElement="flow_start_scan">
+        <di:waypoint x="108" y="141" />
+        <di:waypoint x="108" y="463" />
+        <di:waypoint x="294" y="463" />
+        <di:waypoint x="294" y="785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_scan_gw_di" bpmnElement="flow_scan_gw">
+        <di:waypoint x="358" y="825" />
+        <di:waypoint x="440" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_found_to_steward_di" bpmnElement="flow_found_to_steward">
+        <di:waypoint x="465" y="800" />
+        <di:waypoint x="465" y="570" />
+        <di:waypoint x="674" y="570" />
+        <di:waypoint x="674" y="340" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_none_to_audit_di" bpmnElement="flow_none_to_audit">
+        <di:waypoint x="490" y="825" />
+        <di:waypoint x="550" y="825" />
+        <di:waypoint x="550" y="955" />
+        <di:waypoint x="610" y="955" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_audit_to_effective_end_di" bpmnElement="flow_audit_to_effective_end">
+        <di:waypoint x="674" y="915" />
+        <di:waypoint x="674" y="528" />
+        <di:waypoint x="878" y="528" />
+        <di:waypoint x="878" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_steward_gw_di" bpmnElement="flow_steward_gw">
+        <di:waypoint x="738" y="300" />
+        <di:waypoint x="840" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_action_reassign_di" bpmnElement="flow_action_reassign">
+        <di:waypoint x="865" y="325" />
+        <di:waypoint x="865" y="555" />
+        <di:waypoint x="1074" y="555" />
+        <di:waypoint x="1074" y="785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_action_remove_di" bpmnElement="flow_action_remove">
+        <di:waypoint x="890" y="300" />
+        <di:waypoint x="1325" y="300" />
+        <di:waypoint x="1325" y="955" />
+        <di:waypoint x="1760" y="955" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_action_escalate_di" bpmnElement="flow_action_escalate">
+        <di:waypoint x="865" y="325" />
+        <di:waypoint x="865" y="462" />
+        <di:waypoint x="1074" y="462" />
+        <di:waypoint x="1074" y="600" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_action_dismiss_di" bpmnElement="flow_action_dismiss">
+        <di:waypoint x="890" y="300" />
+        <di:waypoint x="1275" y="300" />
+        <di:waypoint x="1275" y="123" />
+        <di:waypoint x="1660" y="123" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_validate_owner_gw_di" bpmnElement="flow_validate_owner_gw">
+        <di:waypoint x="1138" y="825" />
+        <di:waypoint x="1210" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_owner_valid_accept_di" bpmnElement="flow_owner_valid_accept">
+        <di:waypoint x="1235" y="800" />
+        <di:waypoint x="1235" y="655" />
+        <di:waypoint x="1424" y="655" />
+        <di:waypoint x="1424" y="510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_owner_invalid_rework_di" bpmnElement="flow_owner_invalid_rework">
+        <di:waypoint x="1210" y="825" />
+        <di:waypoint x="974" y="825" />
+        <di:waypoint x="974" y="300" />
+        <di:waypoint x="738" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_owner_decision_gw_di" bpmnElement="flow_owner_decision_gw">
+        <di:waypoint x="1488" y="470" />
+        <di:waypoint x="1590" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_owner_accepted_apply_di" bpmnElement="flow_owner_accepted_apply">
+        <di:waypoint x="1615" y="495" />
+        <di:waypoint x="1615" y="640" />
+        <di:waypoint x="1824" y="640" />
+        <di:waypoint x="1824" y="785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_owner_declined_rework_di" bpmnElement="flow_owner_declined_rework">
+        <di:waypoint x="1590" y="470" />
+        <di:waypoint x="1164" y="470" />
+        <di:waypoint x="1164" y="300" />
+        <di:waypoint x="738" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_escalation_to_manager_di" bpmnElement="flow_escalation_to_manager">
+        <di:waypoint x="1138" y="640" />
+        <di:waypoint x="1230" y="640" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manager_gw_di" bpmnElement="flow_manager_gw">
+        <di:waypoint x="1358" y="640" />
+        <di:waypoint x="1450" y="640" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manager_assign_di" bpmnElement="flow_manager_assign">
+        <di:waypoint x="1500" y="640" />
+        <di:waypoint x="1630" y="640" />
+        <di:waypoint x="1630" y="825" />
+        <di:waypoint x="1760" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manager_remove_di" bpmnElement="flow_manager_remove">
+        <di:waypoint x="1500" y="640" />
+        <di:waypoint x="1630" y="640" />
+        <di:waypoint x="1630" y="955" />
+        <di:waypoint x="1760" y="955" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manager_dismiss_di" bpmnElement="flow_manager_dismiss">
+        <di:waypoint x="1475" y="615" />
+        <di:waypoint x="1475" y="378" />
+        <di:waypoint x="1678" y="378" />
+        <di:waypoint x="1678" y="141" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_reassign_api_gw_di" bpmnElement="flow_reassign_api_gw">
+        <di:waypoint x="1888" y="825" />
+        <di:waypoint x="2010" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_remove_api_gw_di" bpmnElement="flow_remove_api_gw">
+        <di:waypoint x="1888" y="955" />
+        <di:waypoint x="1949" y="955" />
+        <di:waypoint x="1949" y="825" />
+        <di:waypoint x="2010" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_api_ok_audit_di" bpmnElement="flow_api_ok_audit">
+        <di:waypoint x="2060" y="825" />
+        <di:waypoint x="2220" y="825" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_api_fail_remediate_di" bpmnElement="flow_api_fail_remediate">
+        <di:waypoint x="2035" y="850" />
+        <di:waypoint x="2035" y="900" />
+        <di:waypoint x="2074" y="900" />
+        <di:waypoint x="2074" y="950" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_tech_retry_steward_di" bpmnElement="flow_tech_retry_steward">
+        <di:waypoint x="2010" y="990" />
+        <di:waypoint x="1374" y="990" />
+        <di:waypoint x="1374" y="300" />
+        <di:waypoint x="738" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_audit_to_remediated_end_di" bpmnElement="flow_audit_to_remediated_end">
+        <di:waypoint x="2284" y="785" />
+        <di:waypoint x="2284" y="463" />
+        <di:waypoint x="2468" y="463" />
+        <di:waypoint x="2468" y="141" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
