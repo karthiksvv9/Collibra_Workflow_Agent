@@ -157,11 +157,30 @@ class GroovyConfig:
 
 
 @dataclass(frozen=True)
+class CollibraInstanceConfig:
+    base_url: str = ""
+    username: str = ""
+    password: str = ""
+    password_env: str = "COLLIBRA_PASSWORD"
+    api_token: str = ""
+    api_token_env: str = "COLLIBRA_API_TOKEN"
+    auth_type: str = "basic"
+    verify_ssl: bool = True
+    timeout_seconds: int = 60
+    auto_upload: bool = False
+    auto_enable: bool = True
+    auto_autocorrect_before_upload: bool = True
+    max_upload_retries: int = 2
+    default_business_item_resource_type: str = ""
+
+
+@dataclass(frozen=True)
 class CollibraConfig:
     java_api_docs_url: str = "https://developer.collibra.com/apis/java/javav2/allpackages-index.html"
     workflow_docs_seed_urls: list[str] = field(default_factory=list)
     uuid_columns: list[str] = field(default_factory=list)
     role_columns: list[str] = field(default_factory=list)
+    instance: CollibraInstanceConfig = field(default_factory=CollibraInstanceConfig)
 
 
 @dataclass(frozen=True)
@@ -284,11 +303,38 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         default_classpath=list(_deep_get(data, "groovy.default_classpath", ["./jars/*"])),
     )
     organization = _deep_get(data, "collibra.organization", {})
+    instance_raw = _deep_get(data, "collibra.instance", {})
+    if not isinstance(instance_raw, dict):
+        instance_raw = {}
+    collibra_instance = CollibraInstanceConfig(
+        base_url=str(instance_raw.get("base_url", CollibraInstanceConfig.base_url)),
+        username=str(instance_raw.get("username", CollibraInstanceConfig.username)),
+        password=str(instance_raw.get("password", CollibraInstanceConfig.password)),
+        password_env=str(instance_raw.get("password_env", CollibraInstanceConfig.password_env)),
+        api_token=str(instance_raw.get("api_token", CollibraInstanceConfig.api_token)),
+        api_token_env=str(instance_raw.get("api_token_env", CollibraInstanceConfig.api_token_env)),
+        auth_type=str(instance_raw.get("auth_type", CollibraInstanceConfig.auth_type)),
+        verify_ssl=bool(instance_raw.get("verify_ssl", CollibraInstanceConfig.verify_ssl)),
+        timeout_seconds=int(instance_raw.get("timeout_seconds", CollibraInstanceConfig.timeout_seconds)),
+        auto_upload=bool(instance_raw.get("auto_upload", CollibraInstanceConfig.auto_upload)),
+        auto_enable=bool(instance_raw.get("auto_enable", CollibraInstanceConfig.auto_enable)),
+        auto_autocorrect_before_upload=bool(
+            instance_raw.get("auto_autocorrect_before_upload", CollibraInstanceConfig.auto_autocorrect_before_upload)
+        ),
+        max_upload_retries=int(instance_raw.get("max_upload_retries", CollibraInstanceConfig.max_upload_retries)),
+        default_business_item_resource_type=str(
+            instance_raw.get(
+                "default_business_item_resource_type",
+                CollibraInstanceConfig.default_business_item_resource_type,
+            )
+        ),
+    )
     collibra = CollibraConfig(
         java_api_docs_url=_deep_get(data, "collibra.java_api_docs_url", CollibraConfig.java_api_docs_url),
         workflow_docs_seed_urls=list(_deep_get(data, "collibra.workflow_docs_seed_urls", [])),
         uuid_columns=list(organization.get("uuid_columns", [])) if isinstance(organization, dict) else [],
         role_columns=list(organization.get("role_columns", [])) if isinstance(organization, dict) else [],
+        instance=collibra_instance,
     )
     quality = QualityConfig(
         require_bpmn_start_and_end=bool(

@@ -1,59 +1,101 @@
 {
-  "description": "Technical steward action form after Collibra API failure.",
-  "fields": [
-    {
-      "enabled": true,
-      "id": "remediationAction",
-      "label": "Remediation action",
-      "name": "Remediation action",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "relationApiMessage",
-      "label": "API message",
-      "name": "API message",
-      "readable": true,
-      "required": false,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "technicalRetryApproved",
-      "label": "Retry approved",
-      "name": "Retry approved",
-      "readable": true,
-      "required": true,
-      "type": "checkbox",
-      "visible": true,
-      "writable": true
-    }
-  ],
-  "key": "remediationForm",
   "metadata": {
     "description": "Technical steward action form after Collibra API failure.",
+    "flowableDesignVersion": 3110,
     "key": "remediationForm",
     "modelType": "form",
     "name": "Technical Remediation",
-    "version": "1.0.0"
+    "palette": "flowable-core-form-palette",
+    "version": "1"
   },
-  "name": "Technical Remediation",
   "outcomes": [
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Retry automation",
+      "navigationUrl": "",
       "primary": true,
-      "value": "retry_automation"
+      "value": "retry_automation",
+      "visible": ""
     },
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Cancel",
+      "navigationUrl": "",
       "primary": false,
-      "value": "cancel"
+      "value": "cancel",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "remediationAction",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Remediation action",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{remediationAction}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "relationApiMessage",
+          "ignore": false,
+          "isRequired": false,
+          "label": "API message",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{relationApiMessage}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-checkbox",
+            "stencilSuperIds": [
+              "cloud-checkbox",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "technicalRetryApproved",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Retry approved",
+          "size": 12,
+          "type": "boolean",
+          "value": "{{technicalRetryApproved}}",
+          "visible": true
+        }
+      ]
     }
   ]
 }

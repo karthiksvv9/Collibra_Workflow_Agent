@@ -495,7 +495,7 @@ function calledWorkflowTemplate(profile) {
   const processId = safeBpmnId(`${profile.key || 'calledWorkflow'}Process`);
   const script = calledWorkflowGroovy(profile);
   return `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="${processId}_definitions" targetNamespace="http://collibra.com/workflow-agent/called">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" id="${processId}_definitions" targetNamespace="http://www.collibra.com/apiv2">
   <bpmn:collaboration id="${processId}_collaboration">
     <bpmn:participant id="${processId}_pool" name="${xmlAttr(profile.name)}" processRef="${processId}" />
   </bpmn:collaboration>
@@ -504,10 +504,11 @@ function calledWorkflowTemplate(profile) {
       <bpmn:lane id="${processId}_lane_parent" name="Calling Workflow"><bpmn:flowNodeRef>${processId}_start</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_receive</bpmn:flowNodeRef></bpmn:lane>
       <bpmn:lane id="${processId}_lane_automation" name="${xmlAttr(profile.lane)}"><bpmn:flowNodeRef>${processId}_execute</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_return</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_end</bpmn:flowNodeRef></bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="${processId}_start" name="Start ${xmlAttr(profile.label)}" />
-    <bpmn:userTask id="${processId}_receive" name="${xmlAttr(profile.receive)}" />
-    <bpmn:scriptTask id="${processId}_execute" name="${xmlAttr(profile.execute)}" scriptFormat="groovy"><bpmn:script><![CDATA[${cdata(script)}]]></bpmn:script></bpmn:scriptTask>
-    <bpmn:scriptTask id="${processId}_return" name="${xmlAttr(profile.returnTask)}" scriptFormat="groovy"><bpmn:script><![CDATA[execution.setVariable("provisioningStatus", "success")
+    <bpmn:startEvent id="${processId}_start" name="Start ${xmlAttr(profile.label)}" flowable:initiator="startUser" flowable:formFieldValidation="false" />
+    <bpmn:userTask id="${processId}_receive" name="${xmlAttr(profile.receive)}" flowable:candidateUsers="{role(Data Steward)}" flowable:formFieldValidation="false" />
+    <bpmn:scriptTask id="${processId}_execute" name="${xmlAttr(profile.execute)}" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:script><![CDATA[${cdata(script)}]]></bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="${processId}_return" name="${xmlAttr(profile.returnTask)}" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable("provisioningStatus", "success")
 execution.setVariable("calledWorkflowStatus", "${cdata(profile.statusValue)}")
 execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")]]></bpmn:script></bpmn:scriptTask>
     <bpmn:endEvent id="${processId}_end" name="${xmlAttr(profile.label)} complete" />
@@ -536,7 +537,8 @@ execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")]]></bpmn:scr
 }
 
 function calledWorkflowGroovy(profile) {
-  return `String requestId = (execution.getVariable("requestId") ?: java.util.UUID.randomUUID().toString()) as String
+  return `// #importFile NONE
+String requestId = (execution.getVariable("requestId") ?: java.util.UUID.randomUUID().toString()) as String
 execution.setVariable("requestId", requestId)
 execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")
 execution.setVariable("calledWorkflowName", "${cdata(profile.name)}")

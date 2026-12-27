@@ -1,128 +1,236 @@
 {
-  "description": "Requester intake form for governed data product access.",
-  "fields": [
-    {
-      "enabled": true,
-      "id": "requesterId",
-      "label": "Requester UUID",
-      "name": "Requester UUID",
-      "readable": true,
-      "required": true,
-      "type": "string",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "requesterEmail",
-      "label": "Requester email",
-      "name": "Requester email",
-      "readable": true,
-      "required": true,
-      "type": "string",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "assetId",
-      "label": "Data product asset UUID",
-      "name": "Data product asset UUID",
-      "readable": true,
-      "required": true,
-      "type": "string",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "consumerAssetId",
-      "label": "Consuming application asset UUID",
-      "name": "Consuming application asset UUID",
-      "readable": true,
-      "required": false,
-      "type": "string",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "businessPurpose",
-      "label": "Business purpose",
-      "name": "Business purpose",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "riskRating",
-      "label": "Risk rating",
-      "name": "Risk rating",
-      "readable": true,
-      "required": true,
-      "type": "dropdown",
-      "values": [
-        {
-          "label": "Standard",
-          "value": "standard"
-        },
-        {
-          "label": "High",
-          "value": "high"
-        },
-        {
-          "label": "Restricted",
-          "value": "restricted"
-        }
-      ],
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "requestedAccessEndDate",
-      "label": "Access end date",
-      "name": "Access end date",
-      "readable": true,
-      "required": true,
-      "type": "date",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "acceptUsagePolicy",
-      "label": "Accept usage policy",
-      "name": "Accept usage policy",
-      "readable": true,
-      "required": true,
-      "type": "checkbox",
-      "visible": true,
-      "writable": true
-    }
-  ],
-  "key": "dataAccessRequestForm",
   "metadata": {
     "description": "Requester intake form for governed data product access.",
+    "flowableDesignVersion": 3110,
     "key": "dataAccessRequestForm",
     "modelType": "form",
     "name": "Data Product Access Request",
-    "version": "1.0.0"
+    "palette": "flowable-core-form-palette",
+    "version": "1"
   },
-  "name": "Data Product Access Request",
   "outcomes": [
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Submit",
+      "navigationUrl": "",
       "primary": true,
-      "value": "submit"
+      "value": "submit",
+      "visible": ""
     },
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Save draft",
+      "navigationUrl": "",
       "primary": false,
-      "value": "save_draft"
+      "value": "save_draft",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "requesterId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Requester UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{requesterId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "requesterEmail",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Requester email",
+          "size": 12,
+          "type": "text",
+          "value": "{{requesterEmail}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "assetId",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Data product asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{assetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "consumerAssetId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Consuming application asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{consumerAssetId}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "businessPurpose",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Business purpose",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{businessPurpose}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Standard",
+                "value": "standard"
+              },
+              {
+                "text": "High",
+                "value": "high"
+              },
+              {
+                "text": "Restricted",
+                "value": "restricted"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "riskRating",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Risk rating",
+          "size": 12,
+          "type": "select",
+          "value": "{{riskRating}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-date",
+            "stencilSuperIds": [
+              "cloud-date",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "calendarStartDay": "monday",
+            "enableTime": false,
+            "storeWithoutTime": true
+          },
+          "id": "requestedAccessEndDate",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Access end date",
+          "size": 12,
+          "type": "date",
+          "value": "{{requestedAccessEndDate}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-checkbox",
+            "stencilSuperIds": [
+              "cloud-checkbox",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "acceptUsagePolicy",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Accept usage policy",
+          "size": 12,
+          "type": "boolean",
+          "value": "{{acceptUsagePolicy}}",
+          "visible": true
+        }
+      ]
     }
   ]
 }

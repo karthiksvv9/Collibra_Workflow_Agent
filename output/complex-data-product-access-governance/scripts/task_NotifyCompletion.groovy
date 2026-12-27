@@ -1,4 +1,4 @@
-import java.util.UUID
+// #importFile NONE
 
 String requestId = execution.getVariable('requestId') as String
 String finalDecision = (execution.getVariable('finalDecision') ?: 'approved') as String

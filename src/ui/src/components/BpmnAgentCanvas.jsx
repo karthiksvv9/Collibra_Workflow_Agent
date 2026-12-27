@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import BpmnModeler from 'bpmn-js/lib/Modeler';
-import { Bot, Code2, Database, Download, EyeOff, FileText, Maximize, Play, RefreshCw, Rocket, Search, ShieldCheck, Terminal, Wrench } from 'lucide-react';
+import { Bot, CloudUpload, Code2, Database, Download, EyeOff, FileText, Maximize, Play, RefreshCw, Rocket, Search, ShieldCheck, Terminal, Wrench } from 'lucide-react';
 import { autocorrectWorkflow, compileGroovy, exportWorkflow, getModelProfiles, selectModelProfile, simulateWorkflow, testWorkflowPackage } from '../api.js';
 import { syncAllLaneMembership, syncLaneMembership } from '../bpmnLaneSync.js';
 import BlockLibrary from './BlockLibrary.jsx';
 import PackageImporter from './PackageImporter.jsx';
 import RightDock from './RightDock.jsx';
 import AutonomousAgentModal from './AutonomousAgentModal.jsx';
+import CollibraDeployModal from './CollibraDeployModal.jsx';
 
 const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://collibra.com/workflow-agent">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1" targetNamespace="http://www.collibra.com/apiv2">
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Collibra" name="Collibra Governance Workflow" processRef="Process_1" />
   </bpmn:collaboration>
@@ -17,23 +18,25 @@ const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
     <bpmn:laneSet id="LaneSet_1">
       <bpmn:lane id="Lane_Requester" name="Requester"><bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef><bpmn:flowNodeRef>UserTask_RequestForm</bpmn:flowNodeRef></bpmn:lane>
       <bpmn:lane id="Lane_Steward" name="Data Steward"><bpmn:flowNodeRef>UserTask_Review</bpmn:flowNodeRef><bpmn:flowNodeRef>Gateway_Approved</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_Rejected</bpmn:flowNodeRef></bpmn:lane>
-      <bpmn:lane id="Lane_System" name="Collibra Automation"><bpmn:flowNodeRef>ServiceTask_UpdateAsset</bpmn:flowNodeRef><bpmn:flowNodeRef>SendTask_Notify</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_1</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="Lane_System" name="Collibra Automation"><bpmn:flowNodeRef>ScriptTask_UpdateAsset</bpmn:flowNodeRef><bpmn:flowNodeRef>ScriptTask_Notify</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_1</bpmn:flowNodeRef></bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="StartEvent_1" name="Start"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
-    <bpmn:userTask id="UserTask_RequestForm" name="Requester Form"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:userTask>
-    <bpmn:userTask id="UserTask_Review" name="Steward Review"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:userTask>
-    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?"><bpmn:incoming>Flow_3</bpmn:incoming><bpmn:outgoing>Flow_4</bpmn:outgoing><bpmn:outgoing>Flow_Reject</bpmn:outgoing></bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="ServiceTask_UpdateAsset" name="Update Collibra Asset"><bpmn:incoming>Flow_4</bpmn:incoming><bpmn:outgoing>Flow_5</bpmn:outgoing></bpmn:serviceTask>
-    <bpmn:sendTask id="SendTask_Notify" name="Notify Requester"><bpmn:incoming>Flow_5</bpmn:incoming><bpmn:outgoing>Flow_6</bpmn:outgoing></bpmn:sendTask>
+    <bpmn:startEvent id="StartEvent_1" name="Start" flowable:initiator="startUser" flowable:formFieldValidation="false"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="UserTask_RequestForm" name="Requester Form" flowable:candidateUsers="{user(\${startUser})}" flowable:formFieldValidation="false"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:userTask>
+    <bpmn:userTask id="UserTask_Review" name="Steward Review" flowable:candidateUsers="{role(Data Steward)}" flowable:formFieldValidation="false"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?" default="Flow_Reject"><bpmn:incoming>Flow_3</bpmn:incoming><bpmn:outgoing>Flow_4</bpmn:outgoing><bpmn:outgoing>Flow_Reject</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="ScriptTask_UpdateAsset" name="Update Collibra Asset" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:incoming>Flow_4</bpmn:incoming><bpmn:outgoing>Flow_5</bpmn:outgoing><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable('assetUpdated', true)]]></bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="ScriptTask_Notify" name="Notify Requester" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:incoming>Flow_5</bpmn:incoming><bpmn:outgoing>Flow_6</bpmn:outgoing><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable('notificationSent', true)]]></bpmn:script></bpmn:scriptTask>
     <bpmn:endEvent id="EndEvent_1" name="Done"><bpmn:incoming>Flow_6</bpmn:incoming></bpmn:endEvent>
     <bpmn:endEvent id="EndEvent_Rejected" name="Rejected"><bpmn:incoming>Flow_Reject</bpmn:incoming></bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="UserTask_RequestForm" />
     <bpmn:sequenceFlow id="Flow_2" sourceRef="UserTask_RequestForm" targetRef="UserTask_Review" />
     <bpmn:sequenceFlow id="Flow_3" sourceRef="UserTask_Review" targetRef="Gateway_Approved" />
-    <bpmn:sequenceFlow id="Flow_4" name="Approved" sourceRef="Gateway_Approved" targetRef="ServiceTask_UpdateAsset" />
+    <bpmn:sequenceFlow id="Flow_4" name="Approved" sourceRef="Gateway_Approved" targetRef="ScriptTask_UpdateAsset"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[\${approvalDecision == 'approve'}]]></bpmn:conditionExpression></bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_Reject" name="Rejected" sourceRef="Gateway_Approved" targetRef="EndEvent_Rejected" />
-    <bpmn:sequenceFlow id="Flow_5" sourceRef="ServiceTask_UpdateAsset" targetRef="SendTask_Notify" />
-    <bpmn:sequenceFlow id="Flow_6" sourceRef="SendTask_Notify" targetRef="EndEvent_1" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="ScriptTask_UpdateAsset" targetRef="ScriptTask_Notify" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="ScriptTask_Notify" targetRef="EndEvent_1" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
@@ -45,8 +48,8 @@ const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
       <bpmndi:BPMNShape id="UserTask_RequestForm_di" bpmnElement="UserTask_RequestForm"><dc:Bounds x="300" y="95" width="150" height="80" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="UserTask_Review_di" bpmnElement="UserTask_Review"><dc:Bounds x="300" y="255" width="150" height="80" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_Approved_di" bpmnElement="Gateway_Approved" isMarkerVisible="true"><dc:Bounds x="560" y="270" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ServiceTask_UpdateAsset_di" bpmnElement="ServiceTask_UpdateAsset"><dc:Bounds x="740" y="440" width="180" height="82" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="SendTask_Notify_di" bpmnElement="SendTask_Notify"><dc:Bounds x="990" y="440" width="150" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ScriptTask_UpdateAsset_di" bpmnElement="ScriptTask_UpdateAsset"><dc:Bounds x="740" y="440" width="180" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ScriptTask_Notify_di" bpmnElement="ScriptTask_Notify"><dc:Bounds x="990" y="440" width="150" height="82" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1"><dc:Bounds x="1230" y="463" width="36" height="36" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Rejected_di" bpmnElement="EndEvent_Rejected"><dc:Bounds x="760" y="277" width="36" height="36" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1"><di:waypoint x="226" y="135" /><di:waypoint x="300" y="135" /></bpmndi:BPMNEdge>
@@ -73,6 +76,7 @@ export default function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms
   const [rightTab, setRightTab] = useState('properties');
   const [hideHandles, setHideHandles] = useState(true);
   const [autonomousOpen, setAutonomousOpen] = useState(false);
+  const [deployOpen, setDeployOpen] = useState(false);
   const [models, setModels] = useState([]);
   const [activeModelId, setActiveModelId] = useState('');
   const [modelNotice, setModelNotice] = useState(null);
@@ -431,6 +435,7 @@ export default function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms
           <button onClick={testPackage}><ShieldCheck size={16}/> Test all</button>
           <button onClick={autocorrectAll} className="accent-button"><Wrench size={16}/> Autocorrect</button>
           <button onClick={() => setRightTab('docs')}><FileText size={16}/> Docs</button>
+          <button onClick={() => setDeployOpen(true)} className="accent-button"><CloudUpload size={16}/> Upload to Collibra</button>
           <button onClick={doExport} className="primary-button"><Download size={16}/> Export ZIP</button>
         </div>
       </header>
@@ -490,6 +495,17 @@ export default function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms
         onResult={onAutonomousResult}
         addConsole={addConsole}
         modelId={activeModelId}
+      />
+      <CollibraDeployModal
+        open={deployOpen}
+        onClose={() => setDeployOpen(false)}
+        getBpmnXml={getBpmnXml}
+        appModel={appModel}
+        forms={forms}
+        packageName={packageName}
+        modelId={activeModelId}
+        onDeployed={onAutonomousResult}
+        addConsole={addConsole}
       />
       <footer className="app-footer">karthik.v</footer>
     </div>

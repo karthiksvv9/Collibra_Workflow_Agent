@@ -1,4 +1,4 @@
-import java.util.UUID
+// #importFile NONE
 
 String requestId = execution.getVariable('requestId') as String
 String reason = (execution.getVariable('rejectionReason') ?: execution.getVariable('triageNotes') ?: execution.getVariable('approvalNotes') ?: 'Request rejected by governance review.') as String

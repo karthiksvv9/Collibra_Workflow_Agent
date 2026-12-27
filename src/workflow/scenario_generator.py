@@ -152,6 +152,7 @@ execution.setVariable('policyExceptionReference', requestId + '-EXCEPTION')
         "task_CreateRelationAndResponsibility": """// #importFile NONE
 import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
 import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
 
 String assetId = execution.getVariable('assetId') as String
 String consumerAssetId = execution.getVariable('consumerAssetId') as String
@@ -168,6 +169,7 @@ try {
     }
     responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
         .resourceId(string2Uuid(assetId))
+        .resourceType(ResourceType.Asset)
         .roleId(roleId)
         .ownerId(string2Uuid(requesterId))
         .build())
@@ -302,20 +304,19 @@ def _field(
     required: bool = False,
     values: list[str] | None = None,
 ) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "id": field_id,
-        "name": label,
-        "label": label,
-        "type": field_type,
-        "required": required,
-        "visible": True,
-        "enabled": True,
-        "writable": True,
-        "readable": True,
-    }
-    if values:
-        payload["values"] = [{"label": value.replace("-", " ").title(), "value": value} for value in values]
-    return payload
+    from src.workflow.form import FormField, collibra_form_col_from_field
+
+    option_dicts = [{"id": value, "name": value.replace("-", " ").title(), "value": value, "label": value.replace("-", " ").title()} for value in (values or [])]
+    return collibra_form_col_from_field(
+        FormField(
+            id=field_id,
+            name=label,
+            label=label,
+            type=field_type,
+            required=required,
+            values=option_dicts,
+        )
+    )
 
 
 def _form(
@@ -330,15 +331,23 @@ def _form(
             "key": key,
             "name": name,
             "modelType": "form",
-            "version": "1.0.0",
+            "version": "1",
             "description": description,
+            "flowableDesignVersion": 3110,
+            "palette": "flowable-core-form-palette",
         },
-        "key": key,
-        "name": name,
-        "description": description,
-        "fields": fields,
+        "rows": [{"cols": [field]} for field in fields],
         "outcomes": [
-            {"label": label, "value": label.lower().replace(" ", "_"), "primary": index == 0}
+            {
+                "label": label,
+                "value": label.lower().replace(" ", "_"),
+                "visible": "",
+                "enabled": "",
+                "navigationUrl": "",
+                "ignorePayload": False,
+                "ignoreValidation": False,
+                "primary": index == 0,
+            }
             for index, label in enumerate(outcomes)
         ],
     }
@@ -451,7 +460,7 @@ def _build_bpmn_xml(
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:dsc="https://dsc.local/collibra/workflows/designer" id="Definitions_ComplexDataProductAccess" targetNamespace="https://dsc.local/collibra/workflows/complex-data-product-access">',
+        '<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:design="http://flowable.org/design" xmlns:dsc="https://dsc.local/collibra/workflows/designer" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" id="Definitions_ComplexDataProductAccess" targetNamespace="http://www.collibra.com/apiv2" exporter="DSC Collibra Workflow Agent" design:palette="flowable-core-process-palette">',
         '  <bpmn:collaboration id="Collaboration_DataProductAccessGovernance">',
         f'    <bpmn:participant id="Pool_CollibraGovernance" name="Collibra Data Product Access Governance" processRef="{PROCESS_ID}" />',
         "  </bpmn:collaboration>",
@@ -489,17 +498,36 @@ def _build_bpmn_xml(
 
 
 def _node_xml(node: dict[str, Any], incoming: list[str], outgoing: list[str]) -> str:
+    from src.workflow.bpmn import normalize_collibra_candidate_expression
+
     attrs = {"id": node["id"], "name": node["name"]}
     if node.get("default"):
         attrs["default"] = node["default"]
     if node["tag"] == "scriptTask":
         attrs["scriptFormat"] = "groovy"
+        attrs["flowable:autoStoreVariables"] = "false"
+    if node["tag"] == "startEvent":
+        attrs["flowable:initiator"] = "startUser"
+        attrs["flowable:formFieldValidation"] = "false"
     if node.get("form_key") or node.get("formKey"):
         attrs["flowable:formKey"] = node.get("form_key") or node.get("formKey")
-    if node.get("candidate_groups") or node.get("candidateGroups"):
-        attrs["flowable:candidateGroups"] = node.get("candidate_groups") or node.get("candidateGroups")
+    if node["tag"] == "userTask":
+        attrs["flowable:formFieldValidation"] = "false"
+        candidate_groups = node.get("candidate_groups") or node.get("candidateGroups")
+        candidate_users = node.get("candidate_users") or node.get("candidateUsers") or normalize_collibra_candidate_expression(candidate_groups)
+        if candidate_users:
+            attrs["flowable:candidateUsers"] = candidate_users
+        if candidate_groups:
+            attrs["flowable:candidateGroups"] = candidate_groups
     lines = [f'    <bpmn:{node["tag"]} {_attrs(attrs)}>']
     lines.append(f'      <bpmn:documentation>{escape("Lane: " + node["lane"] + "; generated by DSC Collibra Workflow Agent.")}</bpmn:documentation>')
+    if node["tag"] == "startEvent":
+        lines.append("      <bpmn:extensionElements>")
+        lines.append('        <flowable:formProperty id="policyExceptionAttributeTypeId" name="Policy Exception Attribute Type UUID" type="string" default="00000000-0000-0000-0000-000000000101" readable="false" />')
+        lines.append('        <flowable:formProperty id="consumerRelationTypeId" name="Consumer Relation Type UUID" type="string" default="00000000-0000-0000-0000-000000000102" readable="false" />')
+        lines.append('        <flowable:formProperty id="consumerRoleId" name="Consumer Role UUID" type="string" default="00000000-0000-0000-0000-000000000103" readable="false" />')
+        lines.append('        <flowable:formProperty id="approvedStatusId" name="Approved Status UUID" type="string" default="00000000-0000-0000-0000-000000005009" readable="false" />')
+        lines.append("      </bpmn:extensionElements>")
     for flow_id in incoming:
         lines.append(f"      <bpmn:incoming>{flow_id}</bpmn:incoming>")
     for flow_id in outgoing:

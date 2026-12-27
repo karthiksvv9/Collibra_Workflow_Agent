@@ -1,15 +1,23 @@
 from __future__ import annotations
 
-import shutil
-import subprocess
-import tempfile
+import hashlib
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.agents.standards import CollibraGroovyStandards, StandardsIssue
+from src.collibra.api_catalog import get_collibra_api_catalog
 from src.core.config import GroovyConfig, PROJECT_ROOT, settings
+
+
+_COMPILE_CACHE: OrderedDict[str, "CompileResult"] = OrderedDict()
+_COMPILE_CACHE_MAX = 512
 
 
 @dataclass(slots=True)
@@ -34,10 +42,30 @@ class GroovyCompiler:
 
         executable = shutil.which(self.config.executable)
         cp = self._classpath(classpath or self.config.default_classpath)
+        java_executable = self._java_executable() if (executable is None and self.config.use_embedded_jars) else None
+        runtime_key = executable or java_executable or ""
+        if runtime_key:
+            cache_key = hashlib.sha256(f"{runtime_key}\0{cp}\0{script}".encode("utf-8", errors="ignore")).hexdigest()
+            cached = _COMPILE_CACHE.get(cache_key)
+            if cached is not None:
+                _COMPILE_CACHE.move_to_end(cache_key)
+                return CompileResult(
+                    ok=cached.ok,
+                    stdout=cached.stdout,
+                    stderr=cached.stderr,
+                    command=list(cached.command),
+                    standards=list(lint.issues),
+                    skipped=cached.skipped,
+                )
+        else:
+            cache_key = ""
+
         if executable is None and self.config.use_embedded_jars:
-            java_executable = self._java_executable()
             if java_executable:
-                return self._compile_with_embedded_groovy(script, cp, java_executable, lint.issues)
+                result = self._compile_with_embedded_groovy(script, cp, java_executable, lint.issues)
+                if cache_key and not result.skipped:
+                    _store_compile_cache(cache_key, result)
+                return result
         if executable is None:
             return CompileResult(
                 ok=False,
@@ -67,13 +95,16 @@ class GroovyCompiler:
                 timeout=self.config.compile_timeout_seconds,
                 check=False,
             )
-        return CompileResult(
+        result = CompileResult(
             ok=completed.returncode == 0 and lint.passed,
             stdout=completed.stdout,
             stderr=completed.stderr,
             command=command,
             standards=lint.issues,
         )
+        if cache_key:
+            _store_compile_cache(cache_key, result)
+        return result
 
     def _compile_with_embedded_groovy(
         self,
@@ -212,9 +243,13 @@ class GroovyCompiler:
         class_names, static_methods = _collibra_dependency_references(script, stderr)
         if not class_names:
             return []
+        catalog = get_collibra_api_catalog()
         root = tmp_path / "collibra_dependency_stubs"
         sources: list[Path] = []
         for class_name in sorted(class_names):
+            # Never silently stub nonexistent core API v2 classes when the real dgc-core API v2 JAR is loaded.
+            if catalog.has_v2_jar and catalog.is_core_v2_namespace(class_name) and not catalog.is_known_v2_class(class_name):
+                continue
             package_name, _, simple_name = class_name.rpartition(".")
             if not package_name or not simple_name:
                 continue
@@ -232,39 +267,101 @@ class GroovyCompiler:
             if not path.is_absolute():
                 path = PROJECT_ROOT / path
             resolved.append(str(path))
-        return ";".join(resolved)
+        return os.pathsep.join(resolved)
 
     def _java_executable(self) -> str | None:
+        candidates: list[str] = []
         configured = str(self.config.java_executable or "java")
         configured_path = Path(configured)
         if configured_path.is_file():
-            return str(configured_path)
+            candidates.append(str(configured_path))
         found = shutil.which(configured)
         if found:
-            return found
+            candidates.append(found)
         java_home = os.getenv("JAVA_HOME")
         if java_home:
             candidate = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")
             if candidate.is_file():
-                return str(candidate)
-        if os.name != "nt":
-            return None
-        roots = [
-            Path(os.getenv("ProgramFiles", r"C:\Program Files")),
-            Path(os.getenv("ProgramFiles(x86)", r"C:\Program Files (x86)")),
-        ]
-        patterns = [
-            "Java/*/bin/java.exe",
-            "Eclipse Adoptium/*/bin/java.exe",
-            "Microsoft/jdk*/bin/java.exe",
-            "JetBrains/*/jbr/bin/java.exe",
-        ]
-        for root in roots:
-            for pattern in patterns:
-                for candidate in root.glob(pattern):
-                    if candidate.is_file():
-                        return str(candidate)
+                candidates.append(str(candidate))
+
+        if os.name == "nt":
+            roots = [
+                Path(os.getenv("ProgramFiles", r"C:\Program Files")),
+                Path(os.getenv("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+            ]
+            patterns = [
+                "Java/*/bin/java.exe",
+                "Eclipse Adoptium/*/bin/java.exe",
+                "Microsoft/jdk*/bin/java.exe",
+                "JetBrains/*/jbr/bin/java.exe",
+            ]
+            for root in roots:
+                for pattern in patterns:
+                    for candidate in root.glob(pattern):
+                        if candidate.is_file():
+                            candidates.append(str(candidate))
+        else:
+            # macOS & Linux standard JDK locations (including Homebrew keg-only openjdk@17/21)
+            posix_globs = [
+                ("/opt/homebrew/opt", "openjdk*/bin/java"),
+                ("/opt/homebrew/opt", "openjdk*/libexec/openjdk.jdk/Contents/Home/bin/java"),
+                ("/usr/local/opt", "openjdk*/bin/java"),
+                ("/Library/Java/JavaVirtualMachines", "*/Contents/Home/bin/java"),
+                ("/usr/lib/jvm", "*/bin/java"),
+                (str(Path.home() / ".sdkman/candidates/java"), "*/bin/java"),
+            ]
+            if sys.platform == "darwin" and Path("/usr/libexec/java_home").is_file():
+                try:
+                    probe = subprocess.run(
+                        ["/usr/libexec/java_home"],
+                        capture_output=True,
+                        text=True,
+                        timeout=3,
+                        check=False,
+                    )
+                    if probe.returncode == 0 and probe.stdout.strip():
+                        mac_java = Path(probe.stdout.strip()) / "bin" / "java"
+                        if mac_java.is_file():
+                            candidates.append(str(mac_java))
+                except Exception:
+                    pass
+            for root_str, pattern in posix_globs:
+                root = Path(root_str)
+                if root.exists():
+                    for candidate in sorted(root.glob(pattern), reverse=True):
+                        if candidate.is_file():
+                            candidates.append(str(candidate))
+
+        seen: set[str] = set()
+        for candidate in candidates:
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            if _is_working_java(candidate):
+                return candidate
         return None
+
+
+def _store_compile_cache(cache_key: str, result: CompileResult) -> None:
+    _COMPILE_CACHE[cache_key] = result
+    _COMPILE_CACHE.move_to_end(cache_key)
+    while len(_COMPILE_CACHE) > _COMPILE_CACHE_MAX:
+        _COMPILE_CACHE.popitem(last=False)
+
+
+def _is_working_java(executable: str) -> bool:
+    """Verify the java binary actually starts a JVM (filters out macOS /usr/bin/java stub)."""
+    try:
+        completed = subprocess.run(
+            [executable, "-version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        return completed.returncode == 0
+    except Exception:
+        return False
 
 
 def _java_memory_failed(stdout: str, stderr: str) -> bool:
@@ -290,9 +387,11 @@ def _strip_incompatible_raw_type_generics(script: str, stderr: str) -> str:
 def _collibra_dependency_references(script: str, stderr: str) -> tuple[set[str], dict[str, set[str]]]:
     class_names: set[str] = set()
     static_methods: dict[str, set[str]] = {}
-    for match in re.finditer(r"(?m)^\s*import\s+(?!static\s)(com\.collibra(?:\.[A-Za-z_]\w*)+)\s*$", script):
+    for match in re.finditer(r"(?m)^\s*import\s+(?!static\s)(com\.collibra(?:\.[A-Za-z_]\w*)+)\s*;?\s*$", script):
         _add_class_reference(match.group(1), class_names)
-    for match in re.finditer(r"(?m)^\s*import\s+static\s+(com\.collibra(?:\.[A-Za-z_]\w*)+)\.([A-Za-z_]\w*|\*)\s*$", script):
+    for match in re.finditer(
+        r"(?m)^\s*import\s+static\s+(com\.collibra(?:\.[A-Za-z_]\w*)+)\.([A-Za-z_]\w*|\*)\s*;?\s*$", script
+    ):
         class_name = match.group(1)
         method = match.group(2)
         _add_class_reference(class_name, class_names)

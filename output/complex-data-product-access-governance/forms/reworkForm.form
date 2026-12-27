@@ -1,59 +1,101 @@
 {
-  "description": "Requester correction form for rerouted governance requests.",
-  "fields": [
-    {
-      "enabled": true,
-      "id": "reworkSummary",
-      "label": "Rework summary",
-      "name": "Rework summary",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "businessPurpose",
-      "label": "Updated business purpose",
-      "name": "Updated business purpose",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "consumerAssetId",
-      "label": "Updated consumer asset UUID",
-      "name": "Updated consumer asset UUID",
-      "readable": true,
-      "required": false,
-      "type": "string",
-      "visible": true,
-      "writable": true
-    }
-  ],
-  "key": "reworkForm",
   "metadata": {
     "description": "Requester correction form for rerouted governance requests.",
+    "flowableDesignVersion": 3110,
     "key": "reworkForm",
     "modelType": "form",
     "name": "Requester Rework",
-    "version": "1.0.0"
+    "palette": "flowable-core-form-palette",
+    "version": "1"
   },
-  "name": "Requester Rework",
   "outcomes": [
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Resubmit",
+      "navigationUrl": "",
       "primary": true,
-      "value": "resubmit"
+      "value": "resubmit",
+      "visible": ""
     },
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Withdraw",
+      "navigationUrl": "",
       "primary": false,
-      "value": "withdraw"
+      "value": "withdraw",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "reworkSummary",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Rework summary",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{reworkSummary}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "businessPurpose",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Updated business purpose",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{businessPurpose}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-text",
+            "stencilSuperIds": [
+              "cloud-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "consumerAssetId",
+          "ignore": false,
+          "isRequired": false,
+          "label": "Updated consumer asset UUID",
+          "size": 12,
+          "type": "text",
+          "value": "{{consumerAssetId}}",
+          "visible": true
+        }
+      ]
     }
   ]
 }

@@ -1,57 +1,89 @@
 {
-  "description": "Business owner approval with reject and rework reroutes.",
-  "fields": [
-    {
-      "enabled": true,
-      "id": "businessOwnerDecision",
-      "label": "Business owner decision",
-      "name": "Business owner decision",
-      "readable": true,
-      "required": true,
-      "type": "dropdown",
-      "values": [
-        {
-          "label": "Approve",
-          "value": "approve"
-        },
-        {
-          "label": "Rework",
-          "value": "rework"
-        },
-        {
-          "label": "Reject",
-          "value": "reject"
-        }
-      ],
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "approvalNotes",
-      "label": "Approval notes",
-      "name": "Approval notes",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    }
-  ],
-  "key": "businessApprovalForm",
   "metadata": {
     "description": "Business owner approval with reject and rework reroutes.",
+    "flowableDesignVersion": 3110,
     "key": "businessApprovalForm",
     "modelType": "form",
     "name": "Business Owner Approval",
-    "version": "1.0.0"
+    "palette": "flowable-core-form-palette",
+    "version": "1"
   },
-  "name": "Business Owner Approval",
   "outcomes": [
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Submit decision",
+      "navigationUrl": "",
       "primary": true,
-      "value": "submit_decision"
+      "value": "submit_decision",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve",
+                "value": "approve"
+              },
+              {
+                "text": "Rework",
+                "value": "rework"
+              },
+              {
+                "text": "Reject",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "businessOwnerDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Business owner decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{businessOwnerDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "approvalNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Approval notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{approvalNotes}}",
+          "visible": true
+        }
+      ]
     }
   ]
 }

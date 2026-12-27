@@ -16,6 +16,8 @@ export default function AutonomousAgentModal({
   const [prompt, setPrompt] = useState('Create a production Collibra governed access workflow with requester intake, steward triage, business approval, risk review, rework/rejection reroutes, policy exception automation, relation/responsibility creation, call activity to downstream provisioning workflow, API failure remediation, completion notification, documentation and complete test evidence.');
   const [userTestCases, setUserTestCases] = useState('Scenario: Happy path approval and provisioning\nExpected: The workflow reaches the approved end event and exports without blocking issues.\n\nScenario: Rework path\nExpected: Missing required values route to requester rework and then back to validation.\n\nScenario: Downstream provisioning failure\nExpected: Failed provisioning routes to technical remediation and retries the call activity.');
   const [running, setRunning] = useState(false);
+  const [autoUpload, setAutoUpload] = useState(false);
+  const [dryRunUpload, setDryRunUpload] = useState(true);
   const [lastSummary, setLastSummary] = useState(null);
 
   const title = useMemo(() => mode === 'prompt' ? 'Run From Prompt' : 'Run On Canvas / Imported Workflow', [mode]);
@@ -35,7 +37,9 @@ export default function AutonomousAgentModal({
         preferAi: true,
         strictAi: false,
         packageName: mode === 'prompt' ? 'autonomous_prompt_workflow' : 'autonomous_canvas_workflow',
-        maxIterations: 5
+        maxIterations: 5,
+        autoUpload,
+        dryRun: dryRunUpload
       };
       if (mode !== 'prompt') {
         payload.bpmnXml = await getBpmnXml();
@@ -84,6 +88,19 @@ export default function AutonomousAgentModal({
           User test cases
           <textarea value={userTestCases} onChange={event => setUserTestCases(event.target.value)} rows={7} />
         </label>
+
+        <div className="form-grid-two">
+          <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+            <input type="checkbox" checked={autoUpload} onChange={e => setAutoUpload(e.target.checked)} />
+            Auto-upload to Collibra when validation passes
+          </label>
+          {autoUpload && (
+            <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+              <input type="checkbox" checked={dryRunUpload} onChange={e => setDryRunUpload(e.target.checked)} />
+              Dry-run upload check only
+            </label>
+          )}
+        </div>
 
         <div className="autonomous-note">
           <b>{title}</b>

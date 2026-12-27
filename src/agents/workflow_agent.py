@@ -8,10 +8,18 @@ from typing import Any
 from src.agents.llm_client import LLMRequestError, request_json_design
 from src.agents.groovy_compiler import CompileResult, GroovyCompiler
 from src.agents.prompts import build_design_prompt
+from src.agents.standards import repair_collibra_groovy
 from src.core.config import Settings, settings
 from src.rag.engine import RAGEngine
-from src.workflow.bpmn import BpmnModel, BpmnNode, BpmnPool, SequenceFlow
-from src.workflow.form import FormField, FormModel, form_field_from_mapping
+from src.workflow.bpmn import (
+    BpmnModel,
+    BpmnNode,
+    BpmnPool,
+    FormPropertyDef,
+    SequenceFlow,
+    normalize_collibra_candidate_expression,
+)
+from src.workflow.form import FormField, FormModel, FormOutcome, form_field_from_mapping
 from src.workflow.package import WorkflowPackage
 from src.workflow.simulator import SimulationResult, WorkflowSimulator
 
@@ -180,6 +188,24 @@ class CollibraWorkflowAgent:
             script = _sanitize_generated_groovy(str(node.get("script") or ""))
             if script and node_type not in {"scriptTask", "serviceTask", "sendTask"}:
                 node_type = "scriptTask"
+            raw_form_props = node.get("form_properties") or node.get("formProperties") or []
+            form_props = [
+                FormPropertyDef(
+                    id=str(fp.get("id") or f"configVar_{idx}"),
+                    name=str(fp.get("name") or fp.get("id") or f"Config Var {idx}"),
+                    type=str(fp.get("type") or "string"),
+                    default=str(fp.get("default") or ""),
+                    readable=bool(fp.get("readable", False)),
+                    writable=bool(fp.get("writable", True)),
+                    required=bool(fp.get("required", False)),
+                )
+                for idx, fp in enumerate(raw_form_props)
+                if isinstance(fp, dict) and fp.get("id")
+            ]
+            cand_users = node.get("candidate_users") or node.get("candidateUsers")
+            cand_groups = node.get("candidate_groups") or node.get("candidateGroups")
+            if node_type == "userTask" and not cand_users and cand_groups:
+                cand_users = normalize_collibra_candidate_expression(cand_groups)
             nodes.append(
                 BpmnNode(
                     id=_safe_id(node.get("id", f"node_{index}")),
@@ -189,9 +215,10 @@ class CollibraWorkflowAgent:
                     documentation=node.get("documentation", ""),
                     script=script,
                     form_key=node.get("form_key") or node.get("formKey"),
-                    candidate_users=node.get("candidate_users"),
-                    candidate_groups=node.get("candidate_groups"),
+                    candidate_users=cand_users,
+                    candidate_groups=cand_groups,
                     properties=node.get("properties", {}),
+                    form_properties=form_props,
                     x=int(node.get("x") or (180 + index * 180)),
                     y=int(node.get("y") or _lane_y(lane, lanes)),
                 )
@@ -222,6 +249,15 @@ class CollibraWorkflowAgent:
                 key=_safe_id(form.get("key", f"form_{index}")),
                 name=form.get("name", ""),
                 fields=[form_field_from_mapping(field) for field in form.get("fields", []) if isinstance(field, dict)],
+                outcomes=[
+                    FormOutcome(
+                        label=str(o.get("label") or o.get("name") or o.get("value") or "Submit"),
+                        value=str(o.get("value") or o.get("id") or "submit"),
+                        primary=bool(o.get("primary", idx == 0)),
+                    )
+                    for idx, o in enumerate(form.get("outcomes") or [])
+                    if isinstance(o, dict)
+                ],
             )
             for index, form in enumerate(design.get("forms", []))
             if isinstance(form, dict)
@@ -271,9 +307,21 @@ class CollibraWorkflowAgent:
         )
         lanes = ["Requester", "Data Steward", "Collibra Automation"]
         nodes = [
-            BpmnNode("start", "startEvent", "Start request", "Requester", "Collect configuration and request data.", form_key=form.key, x=80, y=120),
+            BpmnNode(
+                "start",
+                "startEvent",
+                "Start request",
+                "Requester",
+                "Collect configuration and request data.",
+                form_key=form.key,
+                form_properties=[
+                    FormPropertyDef("stewardUserExpression", "Steward Candidate User Expression", "string", "{role(Data Steward)}", readable=False),
+                ],
+                x=80,
+                y=120,
+            ),
             BpmnNode("validateRequest", "scriptTask", "Validate request", "Collibra Automation", "Validate required variables and normalize UUIDs.", script=VALIDATE_SCRIPT, x=240, y=380),
-            BpmnNode("reviewRequest", "userTask", "Steward review", "Data Steward", "Review generated metadata changes before execution.", form_key=form.key, candidate_groups="${stewardGroup}", x=430, y=250),
+            BpmnNode("reviewRequest", "userTask", "Steward review", "Data Steward", "Review generated metadata changes before execution.", form_key=form.key, candidate_users="${stewardUserExpression}", candidate_groups="${stewardGroup}", x=430, y=250),
             BpmnNode("approvalGateway", "exclusiveGateway", "Approved?", "Data Steward", x=620, y=265),
             BpmnNode("applyMetadata", "scriptTask", "Apply metadata changes", "Collibra Automation", "Create or update Collibra metadata and optional relation using Java API v2 builders.", script=APPLY_METADATA_SCRIPT, x=780, y=380),
             BpmnNode("rejectedEnd", "endEvent", "Rejected", "Requester", x=790, y=120),
@@ -317,6 +365,17 @@ class CollibraWorkflowAgent:
                 "Requester",
                 "Start event with request form for governed asset access.",
                 form_key=forms[0].key,
+                form_properties=[
+                    FormPropertyDef("policyExceptionAttributeTypeId", "Policy Exception Attribute Type UUID", "string", "00000000-0000-0000-0000-000000000101", readable=False),
+                    FormPropertyDef("consumerRelationTypeId", "Consumer Relation Type UUID", "string", "00000000-0000-0000-0000-000000000102", readable=False),
+                    FormPropertyDef("consumerRoleId", "Consumer Role UUID", "string", "00000000-0000-0000-0000-000000000103", readable=False),
+                    FormPropertyDef("approvedStatusId", "Approved Status UUID", "string", "00000000-0000-0000-0000-000000005009", readable=False),
+                    FormPropertyDef("requesterGroup", "Requester Candidate Expression", "string", "{user(${startUser})}", readable=False),
+                    FormPropertyDef("dataStewardRole", "Data Steward Candidate Expression", "string", "{role(Data Steward)}", readable=False),
+                    FormPropertyDef("businessOwnerRole", "Business Owner Candidate Expression", "string", "{role(Business Owner)}", readable=False),
+                    FormPropertyDef("riskComplianceRole", "Risk & Compliance Candidate Expression", "string", "{role(Privacy Owner)}", readable=False),
+                    FormPropertyDef("technicalStewardRole", "Technical Steward Candidate Expression", "string", "{role(Technical Steward)}", readable=False),
+                ],
                 x=80,
                 y=120,
             ),
@@ -530,20 +589,7 @@ class CollibraWorkflowAgent:
         return WorkflowPackage(process=model, forms=forms, app_name=process_name)
 
     def _repair_groovy(self, script: str, result: CompileResult) -> str:
-        repaired = script
-        if any(issue.code == "generic_import" for issue in result.standards):
-            repaired = re.sub(r"(?m)^\s*import\s+([\w.]+)\.\*\s*$", "", repaired)
-        if any(issue.code in {"invalid_uuid_import", "unused_uuid_import", "java_class_wrapper"} for issue in result.standards):
-            repaired = re.sub(r"(?m)^\s*import\s+(?:uuid|UUID|[\w.]*\.uuid(?:\.[\w.*]+)?)\s*;?\s*\n?", "", repaired, flags=re.IGNORECASE)
-            repaired = re.sub(r"(?m)^\s*import\s+java\.util\.UUID\s*;?\s*\n?", "", repaired)
-        repaired = repaired.replace("UUID.randomUUID()", "java.util.UUID.randomUUID()")
-        repaired = re.sub(r"\bUUID\.fromString\s*\(", "string2Uuid(", repaired)
-        repaired = re.sub(r"\bUUID\s+([A-Za-z_]\w*)\s*=", r"def \1 =", repaired)
-        if "AddAssetRequest" in repaired and "import com.collibra.dgc.core.api.dto.instance.asset.AddAssetRequest" not in repaired:
-            repaired = "import com.collibra.dgc.core.api.dto.instance.asset.AddAssetRequest\n" + repaired
-        if "AddRelationRequest" in repaired and "import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest" not in repaired:
-            repaired = "import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest\n" + repaired
-        return repaired
+        return repair_collibra_groovy(script)
 
 
 VALIDATE_SCRIPT = """// #importFile NONE
@@ -672,17 +718,9 @@ def _normalize_node_type(value: Any) -> str:
 
 
 def _sanitize_generated_groovy(script: str) -> str:
-    repaired = str(script or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    repaired = re.sub(r"```(?:groovy|java|text)?\s*(.*?)```", r"\1", repaired, flags=re.DOTALL | re.IGNORECASE).strip()
-    repaired = re.sub(r"(?m)^\s*import\s+[\w.]+\.\*\s*;?\s*\n?", "", repaired)
-    repaired = re.sub(r"(?m)^\s*import\s+(?:package\s+)?(?:uuid|UUID|[\w.]*\.uuid(?:\.[\w.*]+)?)\s*;?\s*\n?", "", repaired, flags=re.IGNORECASE)
-    repaired = re.sub(r"(?m)^\s*import\s+java\.util\.UUID\s*;?\s*\n?", "", repaired)
-    repaired = repaired.replace("UUID.randomUUID()", "java.util.UUID.randomUUID()")
-    repaired = re.sub(r"\bUUID\.fromString\s*\(", "string2Uuid(", repaired)
-    repaired = re.sub(r"\bUUID\s+([A-Za-z_]\w*)\s*=", r"def \1 =", repaired)
-    if repaired and not repaired.lstrip().startswith("// #importFile NONE"):
-        repaired = "// #importFile NONE\n" + repaired.lstrip()
-    return repaired
+    if not str(script or "").strip():
+        return ""
+    return repair_collibra_groovy(script)
 
 
 def _ensure_referenced_forms(forms: list[FormModel], nodes: list[BpmnNode]) -> list[FormModel]:
@@ -1190,7 +1228,7 @@ String requesterId = (execution.getVariable("requesterId") ?: "") as String
 String assetId = (execution.getVariable("assetId") ?: "") as String
 String purpose = (execution.getVariable("businessPurpose") ?: "") as String
 String workflowKey = (execution.getVariable("provisioningWorkflowKey") ?: "") as String
-Boolean complete = requesterId.trim() && assetId.trim() && purpose.trim().length() > 15 && workflowKey.trim()
+boolean complete = !requesterId.trim().isEmpty() && !assetId.trim().isEmpty() && purpose.trim().length() > 15 && !workflowKey.trim().isEmpty()
 execution.setVariable("requestId", requestId)
 execution.setVariable("requesterIdNormalized", requesterId.trim())
 execution.setVariable("assetIdNormalized", assetId.trim())
@@ -1216,6 +1254,7 @@ execution.setVariable("policyExceptionCreated", true)
         "create_relations": """// #importFile NONE
 import com.collibra.dgc.core.api.dto.instance.relation.AddRelationRequest
 import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
 
 String assetId = execution.getVariable("assetIdNormalized") as String
 String consumerAssetId = (execution.getVariable("consumerAssetId") ?: "") as String
@@ -1231,6 +1270,7 @@ if (consumerAssetId.trim()) {
 }
 responsibilityApi.addResponsibility(AddResponsibilityRequest.builder()
     .resourceId(string2Uuid(assetId))
+    .resourceType(ResourceType.Asset)
     .roleId(consumerRoleId)
     .ownerId(string2Uuid(requesterId))
     .build())

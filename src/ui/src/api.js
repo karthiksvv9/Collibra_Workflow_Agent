@@ -130,6 +130,32 @@ export async function ragQuery(payload) {
   return checkedJson(res);
 }
 
+export async function getCollibraConfig() {
+  const res = await fetch(apiPath('/api/collibra/config'));
+  return checkedJson(res);
+}
+
+export async function testCollibraConnection(payload) {
+  const res = await fetch(apiPath('/api/collibra/test-connection'), { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload || {}) });
+  return checkedJson(res);
+}
+
+export async function validateCollibraUpload(payload) {
+  const res = await fetch(apiPath('/api/collibra/validate-upload'), { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload) });
+  return checkedJson(res);
+}
+
+export async function deployToCollibra(payload) {
+  const res = await fetch(apiPath('/api/collibra/deploy'), { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload) });
+  return checkedJson(res);
+}
+
+export async function getCollibraApiCatalog(query = '') {
+  const suffix = query ? `?query=${encodeURIComponent(query)}` : '';
+  const res = await fetch(apiPath(`/api/collibra/api-catalog${suffix}`));
+  return checkedJson(res);
+}
+
 async function checkedJson(res) {
   if (!res.ok) throw new Error(await res.text());
   return res.json();

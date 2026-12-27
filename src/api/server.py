@@ -24,7 +24,14 @@ from src.agents.llm_client import (
     request_text_completion,
     resolve_model_profile,
 )
-from src.agents.workflow_agent import CollibraWorkflowAgent
+from src.agents.standards import repair_collibra_groovy
+from src.agents.workflow_agent import CollibraWorkflowAgent, _ensure_start_end_nodes, _placeholder_form, _repair_linear_flow_continuity
+from src.collibra.api_catalog import get_collibra_api_catalog
+from src.collibra.deployer import (
+    CollibraDeployError,
+    CollibraDeployer,
+    validate_package_for_collibra,
+)
 from src.api.schemas import (
     AIEnhanceRequest,
     BuildWorkflowRequest,
@@ -47,6 +54,7 @@ from src.core.usage_tracker import ensure_usage_workbook
 from src.rag.engine import RAGEngine
 from src.rag.collibra_docs import CollibraDocsMirror
 from src.workflow.bpmn import (
+    COLLIBRA_API_V2_TARGET_NS,
     DI_NS,
     DSC_NS,
     FLOWABLE_NS,
@@ -54,10 +62,12 @@ from src.workflow.bpmn import (
     BpmnModel,
     BpmnNode,
     BpmnPool,
+    FormPropertyDef,
     SequenceFlow,
     diagram_waypoints,
+    normalize_collibra_candidate_expression,
 )
-from src.workflow.form import FormField, FormModel, form_field_from_mapping
+from src.workflow.form import FormField, FormModel, collibra_form_col_from_field, form_field_from_mapping
 from src.workflow.package import WorkflowPackage
 from src.workflow.simulator import WorkflowSimulator
 
@@ -91,6 +101,7 @@ rag_engine = RAGEngine(settings)
 agent = CollibraWorkflowAgent(rag_engine, config=settings)
 simulator = WorkflowSimulator()
 groovy_compiler = GroovyCompiler(settings.groovy)
+collibra_deployer = CollibraDeployer(settings, groovy_compiler)
 latest_ingest_report: IngestResponse | None = None
 active_model_id = resolve_model_profile(settings).id
 ensure_usage_workbook(settings)
@@ -704,7 +715,7 @@ def autonomous_agent_run(payload: dict) -> dict:
         if final_cases["ok"]:
             break
 
-    bpmn_xml = model.to_xml()
+    bpmn_xml = _embed_app_model_scripts_in_bpmn(model.to_xml(), app_model)
     markdown = _workbench_documentation_markdown(
         model,
         app_model,
@@ -722,6 +733,21 @@ def autonomous_agent_run(payload: dict) -> dict:
     doc_path.write_text(markdown, encoding="utf-8")
     _write_workbench_zip(zip_path, bpmn_xml, app_model, forms, doc_path, report_path)
     related_package_paths = [str(path) for path in _called_workflow_package_paths(zip_path, app_model) if path.exists()]
+    collibra_readiness = validate_package_for_collibra(zip_path, zip_path.name, compiler=groovy_compiler).as_dict()
+    deployment_payload = None
+    auto_upload = bool(payload.get("autoUpload") or settings.collibra.instance.auto_upload)
+    if auto_upload and final_cases.get("ok") and collibra_readiness.get("ready"):
+        dep_result = collibra_deployer.deploy_package(
+            zip_path,
+            zip_path.name,
+            related_packages=related_package_paths,
+            enable=payload.get("autoEnable"),
+            configuration_variables=payload.get("configurationVariables"),
+            dry_run=bool(payload.get("dryRun", False)),
+            override=payload.get("collibra") if isinstance(payload.get("collibra"), dict) else None,
+        )
+        deployment_payload = dep_result.as_dict()
+        trace.append({"step": "collibra_auto_upload", "status": dep_result.status, "ok": dep_result.ok, "message": dep_result.message})
     report = {
         "mode": mode,
         "ok": bool(final_cases.get("ok")),
@@ -729,6 +755,8 @@ def autonomous_agent_run(payload: dict) -> dict:
         "trace": trace,
         "quality": final_quality,
         "cases": final_cases,
+        "collibraReadiness": collibra_readiness,
+        "collibraDeployment": deployment_payload,
         "documentationPath": str(doc_path),
         "zipPath": str(zip_path),
         "relatedPackagePaths": related_package_paths,
@@ -748,6 +776,8 @@ def autonomous_agent_run(payload: dict) -> dict:
         "forms": forms,
         "quality": final_quality,
         "cases": final_cases,
+        "collibraReadiness": collibra_readiness,
+        "collibraDeployment": deployment_payload,
         "documentation": {"path": str(doc_path), "markdown": markdown},
         "zipPath": str(zip_path),
         "relatedPackagePaths": related_package_paths,
@@ -1056,12 +1086,27 @@ def autocorrect_workbench_package(payload: dict) -> dict:
     doc_path.write_text(markdown, encoding="utf-8")
     _write_workbench_zip(zip_path, bpmn_after, repaired_app_model, repaired_forms, doc_path, report_path)
     related_package_paths = [str(path) for path in _called_workflow_package_paths(zip_path, repaired_app_model) if path.exists()]
+    collibra_readiness = validate_package_for_collibra(zip_path, zip_path.name, compiler=groovy_compiler).as_dict()
+    deployment_payload = None
+    if bool(payload.get("autoUpload")) and quality.get("ok") and collibra_readiness.get("ready"):
+        dep_result = collibra_deployer.deploy_package(
+            zip_path,
+            zip_path.name,
+            related_packages=related_package_paths,
+            enable=payload.get("autoEnable"),
+            configuration_variables=payload.get("configurationVariables"),
+            dry_run=bool(payload.get("dryRun", False)),
+            override=payload.get("collibra") if isinstance(payload.get("collibra"), dict) else None,
+        )
+        deployment_payload = dep_result.as_dict()
     report = {
         "ok": bool(quality.get("ok")),
         "status": quality.get("status"),
         "timestamp": timestamp,
         "modelId": model_id,
         "quality": quality,
+        "collibraReadiness": collibra_readiness,
+        "collibraDeployment": deployment_payload,
         "trace": repair_trace,
         "zipPath": str(zip_path),
         "relatedPackagePaths": related_package_paths,
@@ -1075,6 +1120,7 @@ def autocorrect_workbench_package(payload: dict) -> dict:
     summary_text = (
         f"Autocorrect {quality.get('status')}. Package quality is "
         f"{quality.get('metrics', {}).get('passPercent', 0)}%. "
+        f"Collibra upload readiness: {'READY' if collibra_readiness.get('ready') else 'BLOCKED'}. "
         f"Timestamped ZIP: {zip_path.name}. "
         f"{'All blocking issues are resolved.' if quality.get('ok') else 'Remaining blockers: ' + '; '.join((quality.get('blockingIssues') or [])[:5])}"
     )
@@ -1092,6 +1138,8 @@ def autocorrect_workbench_package(payload: dict) -> dict:
         "appModel": repaired_app_model,
         "forms": repaired_forms,
         "quality": quality,
+        "collibraReadiness": collibra_readiness,
+        "collibraDeployment": deployment_payload,
         "trace": repair_trace,
         "timestamp": timestamp,
         "zipPath": str(zip_path),
@@ -1100,6 +1148,207 @@ def autocorrect_workbench_package(payload: dict) -> dict:
         "documentation": {"path": str(doc_path), "markdown": markdown},
         "reportPath": str(report_path),
     }
+
+
+@app.get("/api/collibra/api-catalog")
+def collibra_api_catalog(query: str = "") -> dict:
+    catalog = get_collibra_api_catalog(settings)
+    summary = catalog.summary()
+    if query.strip():
+        needle = query.strip().lower()
+        matches = [
+            {
+                "fqcn": fqcn,
+                "package": info.package,
+                "simpleName": info.simple_name,
+                "methods": sorted(info.methods.keys()),
+                "builderMethods": sorted(info.builder_methods.keys()),
+            }
+            for fqcn, info in sorted(catalog.v2_classes.items())
+            if needle in fqcn.lower() or any(needle in m.lower() for m in info.methods)
+        ]
+        summary["matches"] = matches[:50]
+    return summary
+
+
+@app.get("/api/collibra/config")
+def collibra_config_status() -> dict:
+    return collibra_deployer.public_config_status()
+
+
+@app.post("/api/collibra/test-connection")
+def collibra_test_connection(payload: dict | None = None) -> dict:
+    override = (payload or {}).get("collibra") if isinstance((payload or {}).get("collibra"), dict) else (payload or {})
+    try:
+        return collibra_deployer.test_connection(override=override)
+    except CollibraDeployError as exc:
+        raise HTTPException(status_code=exc.status_code or 400, detail=str(exc)) from exc
+
+
+@app.post("/api/collibra/validate-upload")
+def collibra_validate_upload(payload: dict) -> dict:
+    zip_path_str = str(payload.get("zipPath") or "").strip()
+    if zip_path_str:
+        target = Path(zip_path_str)
+        if not target.exists():
+            raise HTTPException(status_code=404, detail=f"Workflow package not found: {target}")
+        return validate_package_for_collibra(target, target.name, compiler=groovy_compiler).as_dict()
+    bpmn_xml = str(payload.get("bpmnXml") or payload.get("bpmn_xml") or "")
+    if not bpmn_xml.strip():
+        raise HTTPException(status_code=400, detail="Provide either zipPath or bpmnXml.")
+    app_model = payload.get("appModel") or {}
+    forms = payload.get("forms") or app_model.get("forms") or {}
+    pkg_name = _safe_filename(payload.get("packageName") or "collibra-workflow.zip")
+    if not pkg_name.lower().endswith((".zip", ".bar")):
+        pkg_name = f"{Path(pkg_name).stem}.zip"
+    pkg_bytes = _build_workbench_zip_bytes(pkg_name, bpmn_xml, app_model, forms)
+    return validate_package_for_collibra(pkg_bytes, pkg_name, compiler=groovy_compiler).as_dict()
+
+
+@app.post("/api/collibra/deploy")
+def collibra_deploy_workflow(payload: dict) -> dict:
+    override = payload.get("collibra") if isinstance(payload.get("collibra"), dict) else {}
+    for key in ("baseUrl", "base_url", "username", "password", "apiToken", "api_token", "authType", "auth_type", "verifySsl", "verify_ssl", "timeoutSeconds"):
+        if key in payload and key not in override:
+            override[key] = payload[key]
+    dry_run = bool(payload.get("dryRun", False))
+    enable = payload.get("enable", payload.get("autoEnable"))
+    config_vars = payload.get("configurationVariables") if isinstance(payload.get("configurationVariables"), dict) else None
+    wf_name = payload.get("name")
+    wf_desc = payload.get("description")
+    biz_type = payload.get("businessItemResourceType")
+    auto_autocorrect = bool(payload.get("autoAutocorrect", settings.collibra.instance.auto_autocorrect_before_upload))
+
+    zip_path_str = str(payload.get("zipPath") or "").strip()
+    if zip_path_str:
+        target = Path(zip_path_str)
+        if not target.exists():
+            raise HTTPException(status_code=404, detail=f"Workflow package not found: {target}")
+        related = [Path(p) for p in (payload.get("relatedPackagePaths") or []) if Path(p).exists()]
+        result = collibra_deployer.deploy_package(
+            target,
+            target.name,
+            related_packages=related,
+            enable=enable,
+            configuration_variables=config_vars,
+            name=wf_name,
+            description=wf_desc,
+            business_item_resource_type=biz_type,
+            dry_run=dry_run,
+            override=override,
+        )
+        return result.as_dict()
+
+    bpmn_xml = str(payload.get("bpmnXml") or payload.get("bpmn_xml") or "")
+    if not bpmn_xml.strip():
+        raise HTTPException(status_code=400, detail="Provide either zipPath or bpmnXml to deploy to Collibra.")
+    app_model = payload.get("appModel") or {}
+    forms = payload.get("forms") or app_model.get("forms") or {}
+    prompt = str(payload.get("prompt") or "Prepare and autocorrect workflow for direct Collibra upload.")
+    model_id = _selected_model_id(payload)
+    pkg_name = _safe_filename(payload.get("packageName") or "collibra-workflow.zip")
+    if not pkg_name.lower().endswith((".zip", ".bar")):
+        pkg_name = f"{Path(pkg_name).stem}.zip"
+
+    latest_state: dict = {"bpmnXml": bpmn_xml, "appModel": app_model, "forms": forms, "trace": []}
+
+    def _prepare_package(previous_error: str) -> tuple[bytes, str, list[tuple[str, bytes]]]:
+        cur_bpmn = latest_state["bpmnXml"]
+        cur_app = latest_state["appModel"]
+        cur_forms = latest_state["forms"]
+        if auto_autocorrect or previous_error:
+            parsed_model = BpmnModel.from_xml(_sanitize_bpmn_xml(cur_bpmn))
+            repair_prompt = prompt if not previous_error else f"{prompt}\nFix this Collibra upload/validation error: {previous_error}"
+            repaired_model, repaired_app, repaired_forms, trace = _autocorrect_model_and_app(
+                parsed_model,
+                cur_app,
+                cur_forms,
+                prompt=repair_prompt,
+                model_id=model_id,
+                max_iterations=3,
+            )
+            cur_bpmn = _embed_app_model_scripts_in_bpmn(repaired_model.to_xml(), repaired_app)
+            cur_app = repaired_app
+            cur_forms = repaired_forms
+            latest_state.update({"bpmnXml": cur_bpmn, "appModel": cur_app, "forms": cur_forms})
+            latest_state["trace"].extend(trace)
+        else:
+            cur_bpmn = _embed_app_model_scripts_in_bpmn(cur_bpmn, cur_app)
+        primary_bytes = _build_workbench_zip_bytes(pkg_name, cur_bpmn, cur_app, cur_forms)
+        child_packages: list[tuple[str, bytes]] = []
+        for child in _called_workflow_items(cur_app):
+            c_key = _safe_model_key(child.get("processKey") or child.get("key") or "calledWorkflow")
+            c_app = child.get("appModel") if isinstance(child.get("appModel"), dict) else {}
+            c_forms = child.get("forms") or c_app.get("forms") or {}
+            c_bpmn = str(child.get("bpmnXml") or "")
+            if c_bpmn.strip():
+                child_packages.append((f"{c_key}.zip", _build_workbench_zip_bytes(f"{c_key}.zip", c_bpmn, c_app, c_forms)))
+        return primary_bytes, pkg_name, child_packages
+
+    result = collibra_deployer.deploy_with_autocorrect(
+        _prepare_package,
+        enable=enable,
+        configuration_variables=config_vars,
+        name=wf_name,
+        description=wf_desc,
+        business_item_resource_type=biz_type,
+        dry_run=dry_run,
+        max_retries=int(payload.get("maxRetries", settings.collibra.instance.max_upload_retries)),
+        override=override,
+    )
+    out = result.as_dict()
+    out["bpmnXml"] = latest_state["bpmnXml"]
+    out["appModel"] = latest_state["appModel"]
+    out["forms"] = latest_state["forms"]
+    out["trace"] = latest_state["trace"]
+    return out
+
+
+@app.get("/api/collibra/workflows")
+def collibra_list_workflows(processId: str | None = None, name: str | None = None, limit: int = 50) -> dict:
+    try:
+        return collibra_deployer.list_workflow_definitions(process_id=processId, name=name, limit=limit)
+    except CollibraDeployError as exc:
+        raise HTTPException(status_code=exc.status_code or 400, detail=str(exc)) from exc
+
+
+@app.patch("/api/collibra/workflows/{workflow_definition_id}")
+def collibra_patch_workflow(workflow_definition_id: str, payload: dict) -> dict:
+    override = payload.get("collibra") if isinstance(payload.get("collibra"), dict) else None
+    try:
+        return collibra_deployer.update_workflow_definition(
+            workflow_definition_id,
+            enabled=payload.get("enabled"),
+            configuration_variables=payload.get("configurationVariables"),
+            name=payload.get("name"),
+            description=payload.get("description"),
+            business_item_resource_type=payload.get("businessItemResourceType"),
+            exclusivity=payload.get("exclusivity"),
+            guest_user_accessible=payload.get("guestUserAccessible"),
+            registered_user_accessible=payload.get("registeredUserAccessible"),
+            override=override,
+        )
+    except CollibraDeployError as exc:
+        raise HTTPException(status_code=exc.status_code or 400, detail=str(exc)) from exc
+
+
+@app.post("/api/collibra/workflows/{workflow_definition_id}/start")
+def collibra_start_workflow(workflow_definition_id: str, payload: dict | None = None) -> dict:
+    body = payload or {}
+    override = body.get("collibra") if isinstance(body.get("collibra"), dict) else None
+    try:
+        started = collibra_deployer.start_workflow_instance(
+            workflow_definition_id,
+            business_item_ids=body.get("businessItemIds"),
+            business_item_type=body.get("businessItemType"),
+            form_properties=body.get("formProperties"),
+            send_notification=bool(body.get("sendNotification", False)),
+            override=override,
+        )
+        instances = started if isinstance(started, list) else [started]
+        return {"ok": True, "workflowDefinitionId": workflow_definition_id, "instances": instances}
+    except CollibraDeployError as exc:
+        raise HTTPException(status_code=exc.status_code or 400, detail=str(exc)) from exc
 
 
 @app.post("/api/workflow/test-cases")
@@ -1312,6 +1561,20 @@ def _app_model_from_package(package: WorkflowPackage, rag_context: str = "") -> 
         "ragContextPreview": rag_context[:4000],
         "validationRules": package.validate(),
     }
+
+
+def _build_workbench_zip_bytes(package_name: str, bpmn_xml: str, app_model: dict, forms: dict | list) -> bytes:
+    form_items = _workbench_form_items(_merge_export_forms(forms, app_model))
+    base_name = _compact_name_part(Path(package_name).stem.replace("_autonomous_package", "").replace("_package", "") or "workflow", 64)
+    export_bpmn_xml = _embed_app_model_scripts_in_bpmn(bpmn_xml, app_model)
+    app_manifest = _collibra_app_manifest(base_name, app_model, form_items, export_bpmn_xml)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
+        package.writestr(f"{base_name}.bpmn", export_bpmn_xml)
+        package.writestr(f"{base_name}.app", json.dumps(app_manifest, indent=2, sort_keys=True))
+        for key, value in form_items:
+            package.writestr(f"form-{_safe_filename(str(key))}.form", json.dumps(_collibra_form_payload(key, value), indent=2, sort_keys=True))
+    return buffer.getvalue()
 
 
 def _write_workbench_zip(
@@ -1597,6 +1860,7 @@ def _requires_org_style_repair(script: str) -> bool:
 def _ai_repair_groovy(script: str, result, element: dict, prompt: str, context: str, org_profile: str, model_id: str) -> str:
     if result is None:
         return ""
+    api_ref = get_collibra_api_catalog(settings).render_prompt_reference(f"{prompt} {script}", max_chars=3000)
     repair_prompt = f"""You are repairing Collibra Workflow Designer Groovy.
 Return only the repaired Groovy snippet. No markdown fences, no explanations.
 
@@ -1609,21 +1873,24 @@ Business/user instruction:
 Compiler and standards error:
 {_compile_error_text(result)}
 
+{api_ref}
+
 Organization/RAG coding profile:
 {org_profile}
 
 Retrieved evidence and previous code:
-{context[:9000]}
+{context[:8000]}
 
 Current Groovy:
 {script[:12000]}
 
 Rules:
 - Keep the script as a Groovy snippet for Collibra/Flowable, not a Java class.
-- Use previous organization code patterns, variable names, role names, relation mappings and DTO imports from RAG when present.
+- Use ONLY verified Collibra Java API v2 classes, beans, and builder methods from the catalog above.
+- Never use deprecated API v1 imports (com.collibra.dgc.core.component/dto/model/workflow.activiti) or javax.* EE packages (use jakarta.*).
+- Always include .resourceType(ResourceType.Asset) (or item.type) in AddResponsibilityRequest.builder().
 - UUIDs are values, not packages. Do not import UUID packages. Use string2Uuid(...) for UUID conversion.
 - Start script tasks with // #importFile NONE.
-- Only use explicit Collibra DTO imports that are needed by this script.
 - Preserve required business behavior and add defensive null checks around execution variables.
 """
     repaired = request_text_completion(settings, repair_prompt, model_id=model_id, action="groovy_compile_repair")
@@ -1910,10 +2177,24 @@ def _collibra_form_payload(key: str, value: dict) -> dict:
     fields = value.get("fields") if isinstance(value.get("fields"), list) else _flatten_collibra_form_fields(value)
     rows = value.get("rows") if isinstance(value.get("rows"), list) and value.get("rows") else []
     if not rows:
-        rows = [{"cols": [_collibra_form_col(field, index) for index, field in enumerate(fields or []) if isinstance(field, dict)]}]
+        rows = [{"cols": [_collibra_form_col(field, index)]} for index, field in enumerate(fields or []) if isinstance(field, dict)]
     outcomes = value.get("outcomes") if isinstance(value.get("outcomes"), list) else []
+    normalized_outcomes = [_collibra_outcome(outcome) for outcome in outcomes if isinstance(outcome, dict)]
+    if not normalized_outcomes:
+        normalized_outcomes = [
+            {
+                "label": "Submit",
+                "value": "",
+                "visible": "",
+                "enabled": "",
+                "navigationUrl": "",
+                "ignorePayload": False,
+                "ignoreValidation": False,
+                "primary": True,
+            }
+        ]
     payload = {
-        "outcomes": [_collibra_outcome(outcome) for outcome in outcomes if isinstance(outcome, dict)],
+        "outcomes": normalized_outcomes,
         "rows": rows,
         "metadata": {
             "key": form_key,
@@ -1929,26 +2210,14 @@ def _collibra_form_payload(key: str, value: dict) -> dict:
 
 
 def _collibra_form_col(field: dict, index: int) -> dict:
-    field_id = str(field.get("id") or field.get("key") or f"field_{index + 1}")
-    label = str(field.get("label") or field.get("name") or field_id)
-    field_type = _collibra_form_type(str(field.get("type") or field.get("stencilId") or "string"))
-    extra_settings = field.get("extraSettings") if isinstance(field.get("extraSettings"), dict) else {}
-    values = field.get("values")
-    if values and isinstance(values, list):
-        extra_settings = {**extra_settings, "values": values}
-    return {
-        "designInfo": {"stencilSuperIds": ["Component"], "stencilId": field_type},
-        "value": str(field.get("value") or field.get("default") or ""),
-        "ignore": bool(field.get("ignore", False)),
-        "visible": bool(field.get("visible", field.get("readable", True))),
-        "enabled": bool(field.get("enabled", field.get("writable", True))),
-        "isRequired": bool(field.get("required", field.get("isRequired", False))),
-        "size": int(field.get("size") or 12),
-        "label": label,
-        "id": field_id,
-        "type": field_type,
-        "extraSettings": extra_settings,
-    }
+    parsed_field = form_field_from_mapping(field)
+    if not parsed_field.id:
+        parsed_field.id = f"field_{index + 1}"
+    col = collibra_form_col_from_field(parsed_field)
+    extra = field.get("extraSettings") if isinstance(field.get("extraSettings"), dict) else {}
+    if extra:
+        col["extraSettings"] = {**(col.get("extraSettings") or {}), **extra}
+    return col
 
 
 def _collibra_form_type(value: str) -> str:
@@ -2206,7 +2475,11 @@ def _extract_bpmn_package_metadata(bpmn_xml: str, source_name: str, known_forms:
             if outputs:
                 property_payload["outputs"] = outputs
 
-        inline_fields = _inline_form_properties(node)
+        all_form_props = _inline_form_properties(node)
+        config_var_props = [fp for fp in all_form_props if not fp.get("readable", True)]
+        inline_fields = [fp for fp in all_form_props if fp.get("readable", True)]
+        if config_var_props:
+            property_payload["configurationVariables"] = config_var_props
         if inline_fields:
             property_payload["inlineFormProperties"] = inline_fields
             existing_form_key = property_payload.get("formKey")
@@ -2439,6 +2712,57 @@ def _autocorrect_model_and_app(
     repaired_app_model.setdefault("metadata", {})
     repaired_app_model["metadata"]["timestamp"] = _timestamp_suffix()
     trace: list[dict] = []
+
+    # 1. Enforce Collibra API v2 targetNamespace & executable=true
+    if model.target_namespace != COLLIBRA_API_V2_TARGET_NS:
+        model.target_namespace = COLLIBRA_API_V2_TARGET_NS
+        trace.append({"step": "enforce_collibra_apiv2_namespace", "status": "completed", "targetNamespace": COLLIBRA_API_V2_TARGET_NS})
+    if not model.executable:
+        model.executable = True
+        trace.append({"step": "enforce_executable_process", "status": "completed"})
+
+    # 2. Ensure startEvent, endEvent, and connected sequence flow topology
+    if not model.lanes:
+        model.lanes = ["Requester", "Data Steward", "Collibra Automation"]
+    before_nodes = len(model.nodes)
+    before_flows = len(model.flows)
+    model.nodes = _ensure_start_end_nodes(model.nodes, model.lanes)
+    model.flows = _repair_linear_flow_continuity(model.nodes, model.flows)
+    if len(model.nodes) != before_nodes or len(model.flows) != before_flows:
+        trace.append(
+            {
+                "step": "repair_bpmn_topology",
+                "status": "completed",
+                "nodesAdded": len(model.nodes) - before_nodes,
+                "flowsAdjusted": len(model.flows) - before_flows,
+            }
+        )
+
+    # 3. Convert bare unconfigured serviceTask/sendTask into Collibra Groovy scriptTasks so Collibra never rejects them
+    converted_tasks: list[str] = []
+    for node in model.nodes:
+        props = node.properties or {}
+        if node.type == "serviceTask" and not any(props.get(k) for k in ("class", "expression", "delegateExpression", "type")):
+            node.type = "scriptTask"
+            converted_tasks.append(node.id)
+        elif node.type == "sendTask" and not any(props.get(k) for k in ("class", "expression", "delegateExpression", "type")):
+            node.type = "scriptTask"
+            converted_tasks.append(node.id)
+        elif node.type == "userTask":
+            if not node.candidate_users and node.candidate_groups:
+                node.candidate_users = normalize_collibra_candidate_expression(node.candidate_groups)
+            if node.form_key and node.form_key not in repaired_forms:
+                generated_form = _placeholder_form(node.form_key, node.name or node.id)
+                repaired_forms[node.form_key] = _normalize_collibra_form(generated_form.to_collibra_dict(), f"form-{node.form_key}.form")
+                trace.append({"step": "generate_missing_form", "status": "completed", "formKey": node.form_key, "elementId": node.id})
+        elif node.type == "startEvent":
+            if node.form_key and node.form_key not in repaired_forms:
+                generated_form = _placeholder_form(node.form_key, node.name or node.id)
+                repaired_forms[node.form_key] = _normalize_collibra_form(generated_form.to_collibra_dict(), f"form-{node.form_key}.form")
+                trace.append({"step": "generate_missing_form", "status": "completed", "formKey": node.form_key, "elementId": node.id})
+    if converted_tasks:
+        trace.append({"step": "convert_unconfigured_service_tasks", "status": "completed", "elements": converted_tasks})
+
     rag_context = rag_engine.retrieve(
         prompt
         + "\ncalled activity caller workflow subprocess package zip bpmn source existing OOTB workflow Groovy sequence flow condition listener",
@@ -2447,7 +2771,57 @@ def _autocorrect_model_and_app(
     _ensure_call_activity_stitching(model, repaired_app_model, repaired_forms, prompt, rag_context, model_id, max_iterations, trace)
     _repair_sequence_flow_metadata(model, repaired_app_model, prompt, rag_context, trace)
     _repair_script_tasks(model, repaired_app_model, prompt, rag_context, model_id, max_iterations, trace)
+    _ensure_start_event_config_variables(model, repaired_app_model, repaired_forms, trace)
+    repaired_app_model["forms"] = _deep_merge(repaired_app_model.get("forms") if isinstance(repaired_app_model.get("forms"), dict) else {}, repaired_forms)
     return model, repaired_app_model, repaired_forms, trace
+
+
+def _ensure_start_event_config_variables(model: BpmnModel, app_model: dict, forms: dict, trace: list[dict]) -> None:
+    """Declare Collibra configuration variables (<flowable:formProperty readable='false'>) for unresolved UUID config vars."""
+    start_node = next((node for node in model.nodes if node.type == "startEvent"), None)
+    if start_node is None:
+        return
+    existing_ids = {fp.id for fp in start_node.form_properties}
+    form_field_ids = {
+        str(field.get("id") or "")
+        for _, form in _workbench_form_items(forms)
+        for field in _flatten_collibra_form_fields(form)
+        if isinstance(field, dict)
+    }
+    scripts_text = "\n".join(
+        (v.get("groovy", "") if isinstance(v, dict) else str(v or ""))
+        for v in (app_model.get("scripts") or {}).values()
+    )
+    written_vars = _variables_written_from_text(scripts_text)
+    read_vars = _variables_read_from_text(scripts_text)
+    uuid_mappings = app_model.get("uuidMappings") if isinstance(app_model.get("uuidMappings"), dict) else {}
+    config_suffixes = ("StatusId", "TypeId", "RoleId", "DomainId", "CommunityId", "UserExpression")
+    added: list[str] = []
+    for var_name in sorted(read_vars):
+        if var_name in existing_ids or var_name in form_field_ids or var_name in written_vars:
+            continue
+        if var_name.endswith(config_suffixes) or var_name in uuid_mappings:
+            default_val = str(uuid_mappings.get(var_name) or "")
+            if not default_val:
+                if var_name.endswith("UserExpression"):
+                    default_val = "{role(Data Steward)}"
+                elif "approved" in var_name.lower() and "status" in var_name.lower():
+                    default_val = "00000000-0000-0000-0000-000000005009"
+                else:
+                    default_val = "00000000-0000-0000-0000-000000000000"
+            start_node.form_properties.append(
+                FormPropertyDef(
+                    id=var_name,
+                    name=re.sub(r"([a-z])([A-Z])", r"\1 \2", var_name).title(),
+                    type="string",
+                    default=default_val,
+                    readable=False,
+                )
+            )
+            existing_ids.add(var_name)
+            added.append(var_name)
+    if added:
+        trace.append({"step": "declare_config_variables", "status": "completed", "variables": added})
 
 
 def _ensure_call_activity_stitching(
@@ -3049,6 +3423,12 @@ def _infer_sequence_flow_rule(
         return flow.condition, "conditional", False
     if flow.is_default or flow.flow_type == "default":
         return "", "default", True
+    # Only attach branching conditions/defaults when the source actually branches (>1 outgoing flow)
+    is_branching = sibling_count > 1 or (source is not None and source.type.endswith("Gateway"))
+    if not is_branching:
+        if flow.flow_type in {"conditional", "skip"}:
+            return "${routeApproved == true}", "conditional", False
+        return "", "normal", False
     if "reject" in label or "decline" in label or "denied" in label:
         return "${approvalDecision != 'approve'}", "conditional", False
     if "approve" in label or "approved" in label:
@@ -3277,13 +3657,45 @@ def _execute_business_test_cases(
         for element_id, props in element_properties.items()
         if isinstance(props, dict) and props.get("formKey")
     }
+    form_models = _form_models_from_workbench_payload(forms)
+    sim_defaults: dict = {
+        "validationPassed": True,
+        "approvalDecision": "approve",
+        "stewardDecision": "approve",
+        "triageDecision": "approve",
+        "businessDecision": "approve",
+        "businessOwnerDecision": "approve",
+        "complianceDecision": "approve",
+        "securityDecision": "approve",
+        "riskRating": "standard",
+        "policyExceptionRequired": False,
+        "relationApiSucceeded": True,
+        "provisioningStatus": "success",
+        "votingResult": True,
+    }
+    for fm in form_models:
+        for f in fm.fields:
+            sim_defaults.setdefault(f.id, f.default if f.default not in (None, "") else ("true" if f.type in {"boolean", "checkbox"} else "sample-value"))
+
     results: list[dict] = []
     for case in cases:
         failures: list[str] = []
         warnings: list[str] = []
         requires = set(case.get("requires") or [])
+        sim_trace: list[str] = []
         if "bpmn" in requires and model.validate():
             failures.extend(model.validate())
+        if "bpmn" in requires and not failures:
+            sim_vars = dict(sim_defaults)
+            case_text = f"{case.get('name', '')} {case.get('objective', '')}".lower()
+            if "reject" in case_text:
+                sim_vars.update({"approvalDecision": "reject", "stewardDecision": "reject", "triageDecision": "reject", "businessDecision": "reject", "businessOwnerDecision": "reject"})
+            elif "high-risk" in case_text or "policy exception" in case_text:
+                sim_vars.update({"riskRating": "high", "policyExceptionRequired": True})
+            sim = simulator.simulate(model, form_models, sim_vars)
+            sim_trace = [f"{step.node_id}:{step.status}" for step in sim.steps]
+            if sim.errors:
+                failures.extend(sim.errors)
         if "forms" in requires:
             missing_forms = [f"{element_id}->{form_key}" for element_id, form_key in form_refs.items() if form_key not in form_map]
             if missing_forms:
@@ -3314,6 +3726,7 @@ def _execute_business_test_cases(
                 "failures": failures,
                 "warnings": warnings,
                 "executedChecks": sorted(requires),
+                "simulatedPath": sim_trace,
             }
         )
     return results
@@ -3354,20 +3767,7 @@ def _missing_script_issues(model: BpmnModel, scripts: dict) -> list[dict]:
 
 
 def _deterministic_groovy_repair(script: str) -> str:
-    repaired = str(script or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    repaired = _strip_code_fence(repaired)
-    repaired = re.sub(r"(?m)^\s*import\s+[\w.]+\.\*\s*;?\s*\n?", "", repaired)
-    repaired = re.sub(r"(?m)^\s*import\s+(?:uuid|UUID|[\w.]*\.uuid(?:\.[\w.*]+)?)\s*;?\s*\n?", "", repaired, flags=re.IGNORECASE)
-    repaired = re.sub(r"(?m)^\s*import\s+java\.util\.UUID\s*;?\s*\n?", "", repaired)
-    repaired = repaired.replace("UUID.randomUUID()", "java.util.UUID.randomUUID()")
-    repaired = re.sub(r"\bUUID\.fromString\s*\(", "string2Uuid(", repaired)
-    repaired = re.sub(r"\bUUID\s+([A-Za-z_]\w*)\s*=", r"def \1 =", repaired)
-    repaired = re.sub(r"(?m)^\s*(?:public\s+)?class\s+\w+\s*\{\s*", "", repaired)
-    repaired = re.sub(r"(?m)^\s*public\s+static\s+void\s+main\s*\([^)]*\)\s*\{\s*", "", repaired)
-    repaired = repaired.rstrip()
-    if repaired and not repaired.lstrip().startswith("// #importFile NONE"):
-        repaired = "// #importFile NONE\n" + repaired.lstrip()
-    return repaired
+    return repair_collibra_groovy(script)
 
 
 def _inline_form_properties(node: ET.Element) -> list[dict]:
@@ -3568,9 +3968,33 @@ def _embed_app_model_scripts_in_bpmn(bpmn_xml: str, app_model: dict) -> str:
     scripts = app_model.get("scripts") or {}
     element_properties = app_model.get("elementProperties") or {}
     changed = False
+    if root.attrib.get("targetNamespace") != COLLIBRA_API_V2_TARGET_NS:
+        root.attrib["targetNamespace"] = COLLIBRA_API_V2_TARGET_NS
+        changed = True
     for node in root.iter():
         local = _xml_local(node.tag)
-        if local == "scriptTask":
+        if local == "startEvent":
+            init_attr = _qname_for_namespace(FLOWABLE_NS, "initiator")
+            if not node.attrib.get(init_attr):
+                node.attrib[init_attr] = "startUser"
+                changed = True
+            ffv_attr = _qname_for_namespace(FLOWABLE_NS, "formFieldValidation")
+            if ffv_attr not in node.attrib:
+                node.attrib[ffv_attr] = "false"
+                changed = True
+        elif local == "userTask":
+            ffv_attr = _qname_for_namespace(FLOWABLE_NS, "formFieldValidation")
+            if ffv_attr not in node.attrib:
+                node.attrib[ffv_attr] = "false"
+                changed = True
+            cu_attr = _qname_for_namespace(FLOWABLE_NS, "candidateUsers")
+            cg_attr = _qname_for_namespace(FLOWABLE_NS, "candidateGroups")
+            if not node.attrib.get(cu_attr) and node.attrib.get(cg_attr):
+                expr = normalize_collibra_candidate_expression(node.attrib[cg_attr])
+                if expr:
+                    node.attrib[cu_attr] = expr
+                    changed = True
+        elif local == "scriptTask":
             element_id = node.attrib.get("id", "scriptTask")
             node.attrib["scriptFormat"] = "groovy"
             node.attrib[_qname_for_namespace(FLOWABLE_NS, "autoStoreVariables")] = "false"
@@ -4094,6 +4518,7 @@ def _groovy_implementation_plan(element: dict, prompt: str, org_profile: str) ->
 
 def _ai_or_compat_groovy(element: dict, prompt: str, context: str, model_id: str, org_profile: str = "", force_ai: bool = False) -> str:
     ootb_style = load_ootb_groovy_profile(settings).render_for_prompt(f"{element.get('name', '')} {element.get('type', '')} {prompt}")
+    api_ref = get_collibra_api_catalog(settings).render_prompt_reference(f"{element.get('name', '')} {prompt}", max_chars=3000)
     request = f"""You are generating Collibra Workflow Designer Groovy, not Java.
 Return only compile-safe Groovy code for the selected BPMN element.
 
@@ -4103,8 +4528,10 @@ Element:
 User instruction:
 {prompt}
 
+{api_ref}
+
 Retrieved RAG and organization context:
-{context[:8000]}
+{context[:7000]}
 
 Organization-specific code profile:
 {org_profile}
@@ -4113,7 +4540,9 @@ Organization-specific code profile:
 
 Rules:
 - Use Groovy snippet syntax and explicit imports. Do not return a Java class, `public static void main`, or markdown fences.
-- Use Collibra Java API v2 DTO builder classes only when grounded by context or obvious package names.
+- Use ONLY verified Collibra Java API v2 DTO builder classes and workflow beans from the catalog above.
+- Never import deprecated API v1 packages or javax.* EE packages (use jakarta.* for Collibra 2024.02+).
+- Always pass `.resourceType(ResourceType.Asset)` (or `item.type`) in `AddResponsibilityRequest.builder()`.
 - For sequence flows, return Groovy/listener guidance as code comments plus a JUEL condition example.
 - UUIDs in Collibra are data identifiers, not packages. Use `string2Uuid(variableOrUuidText)` as seen in OOTB workflows.
 - Do not use `UUID.fromString(...)` in generated workflow snippets. Do not add `import java.util.UUID`.
@@ -4287,6 +4716,7 @@ if (sourceAssetId && targetAssetId && relationTypeId) {
     if any(token in label for token in ("responsibility", "owner", "steward role", "assign")):
         return """// #importFile NONE
 import com.collibra.dgc.core.api.dto.instance.responsibility.AddResponsibilityRequest
+import com.collibra.dgc.core.api.model.ResourceType
 
 def ownerId = execution.getVariable("ownerId") ?: execution.getVariable("requesterId")
 def roleId = execution.getVariable("roleId")
@@ -4297,7 +4727,7 @@ if (ownerId && roleId && resourceId) {
         .ownerId(string2Uuid(ownerId.toString()))
         .resourceId(resourceId instanceof String ? string2Uuid(resourceId) : resourceId)
         .roleId(string2Uuid(roleId.toString()))
-        .resourceType(item.type)
+        .resourceType(ResourceType.Asset)
         .build())
     execution.setVariable("%sCompleted", true)
 } else {

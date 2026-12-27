@@ -44761,6 +44761,18 @@ const Play = createLucideIcon("Play", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Plug = createLucideIcon("Plug", [
+  ["path", { d: "M12 22v-5", key: "1ega77" }],
+  ["path", { d: "M9 8V2", key: "14iosj" }],
+  ["path", { d: "M15 8V2", key: "18g5xt" }],
+  ["path", { d: "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z", key: "osxo6l" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Plus = createLucideIcon("Plus", [
   ["path", { d: "M5 12h14", key: "1ays0h" }],
   ["path", { d: "M12 5v14", key: "s699le" }]
@@ -45079,6 +45091,22 @@ async function ragChat(payload) {
 }
 async function ragQuery(payload) {
   const res = await fetch(apiPath("/api/rag/query"), { method: "POST", headers: jsonHeaders, body: JSON.stringify(payload) });
+  return checkedJson(res);
+}
+async function getCollibraConfig() {
+  const res = await fetch(apiPath("/api/collibra/config"));
+  return checkedJson(res);
+}
+async function testCollibraConnection(payload) {
+  const res = await fetch(apiPath("/api/collibra/test-connection"), { method: "POST", headers: jsonHeaders, body: JSON.stringify(payload || {}) });
+  return checkedJson(res);
+}
+async function validateCollibraUpload(payload) {
+  const res = await fetch(apiPath("/api/collibra/validate-upload"), { method: "POST", headers: jsonHeaders, body: JSON.stringify(payload) });
+  return checkedJson(res);
+}
+async function deployToCollibra(payload) {
+  const res = await fetch(apiPath("/api/collibra/deploy"), { method: "POST", headers: jsonHeaders, body: JSON.stringify(payload) });
   return checkedJson(res);
 }
 async function checkedJson(res) {
@@ -48444,7 +48472,7 @@ function calledWorkflowTemplate(profile) {
   const processId = safeBpmnId(`${profile.key || "calledWorkflow"}Process`);
   const script = calledWorkflowGroovy(profile);
   return `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="${processId}_definitions" targetNamespace="http://collibra.com/workflow-agent/called">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" id="${processId}_definitions" targetNamespace="http://www.collibra.com/apiv2">
   <bpmn:collaboration id="${processId}_collaboration">
     <bpmn:participant id="${processId}_pool" name="${xmlAttr(profile.name)}" processRef="${processId}" />
   </bpmn:collaboration>
@@ -48453,10 +48481,11 @@ function calledWorkflowTemplate(profile) {
       <bpmn:lane id="${processId}_lane_parent" name="Calling Workflow"><bpmn:flowNodeRef>${processId}_start</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_receive</bpmn:flowNodeRef></bpmn:lane>
       <bpmn:lane id="${processId}_lane_automation" name="${xmlAttr(profile.lane)}"><bpmn:flowNodeRef>${processId}_execute</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_return</bpmn:flowNodeRef><bpmn:flowNodeRef>${processId}_end</bpmn:flowNodeRef></bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="${processId}_start" name="Start ${xmlAttr(profile.label)}" />
-    <bpmn:userTask id="${processId}_receive" name="${xmlAttr(profile.receive)}" />
-    <bpmn:scriptTask id="${processId}_execute" name="${xmlAttr(profile.execute)}" scriptFormat="groovy"><bpmn:script><![CDATA[${cdata(script)}]]></bpmn:script></bpmn:scriptTask>
-    <bpmn:scriptTask id="${processId}_return" name="${xmlAttr(profile.returnTask)}" scriptFormat="groovy"><bpmn:script><![CDATA[execution.setVariable("provisioningStatus", "success")
+    <bpmn:startEvent id="${processId}_start" name="Start ${xmlAttr(profile.label)}" flowable:initiator="startUser" flowable:formFieldValidation="false" />
+    <bpmn:userTask id="${processId}_receive" name="${xmlAttr(profile.receive)}" flowable:candidateUsers="{role(Data Steward)}" flowable:formFieldValidation="false" />
+    <bpmn:scriptTask id="${processId}_execute" name="${xmlAttr(profile.execute)}" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:script><![CDATA[${cdata(script)}]]></bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="${processId}_return" name="${xmlAttr(profile.returnTask)}" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable("provisioningStatus", "success")
 execution.setVariable("calledWorkflowStatus", "${cdata(profile.statusValue)}")
 execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")]]></bpmn:script></bpmn:scriptTask>
     <bpmn:endEvent id="${processId}_end" name="${xmlAttr(profile.label)} complete" />
@@ -48484,7 +48513,8 @@ execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")]]></bpmn:scr
 </bpmn:definitions>`;
 }
 function calledWorkflowGroovy(profile) {
-  return `String requestId = (execution.getVariable("requestId") ?: java.util.UUID.randomUUID().toString()) as String
+  return `// #importFile NONE
+String requestId = (execution.getVariable("requestId") ?: java.util.UUID.randomUUID().toString()) as String
 execution.setVariable("requestId", requestId)
 execution.setVariable("calledWorkflowKey", "${cdata(profile.key)}")
 execution.setVariable("calledWorkflowName", "${cdata(profile.name)}")
@@ -49171,6 +49201,8 @@ function AutonomousAgentModal({
   const [prompt, setPrompt] = reactExports.useState("Create a production Collibra governed access workflow with requester intake, steward triage, business approval, risk review, rework/rejection reroutes, policy exception automation, relation/responsibility creation, call activity to downstream provisioning workflow, API failure remediation, completion notification, documentation and complete test evidence.");
   const [userTestCases, setUserTestCases] = reactExports.useState("Scenario: Happy path approval and provisioning\nExpected: The workflow reaches the approved end event and exports without blocking issues.\n\nScenario: Rework path\nExpected: Missing required values route to requester rework and then back to validation.\n\nScenario: Downstream provisioning failure\nExpected: Failed provisioning routes to technical remediation and retries the call activity.");
   const [running, setRunning] = reactExports.useState(false);
+  const [autoUpload, setAutoUpload] = reactExports.useState(false);
+  const [dryRunUpload, setDryRunUpload] = reactExports.useState(true);
   const [lastSummary, setLastSummary] = reactExports.useState(null);
   const title = reactExports.useMemo(() => mode === "prompt" ? "Run From Prompt" : "Run On Canvas / Imported Workflow", [mode]);
   if (!open3) return null;
@@ -49188,7 +49220,9 @@ function AutonomousAgentModal({
         preferAi: true,
         strictAi: false,
         packageName: mode === "prompt" ? "autonomous_prompt_workflow" : "autonomous_canvas_workflow",
-        maxIterations: 5
+        maxIterations: 5,
+        autoUpload,
+        dryRun: dryRunUpload
       };
       if (mode !== "prompt") {
         payload.bpmnXml = await getBpmnXml();
@@ -49240,6 +49274,16 @@ function AutonomousAgentModal({
       "User test cases",
       /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { value: userTestCases, onChange: (event2) => setUserTestCases(event2.target.value), rows: 7 })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "form-grid-two", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: autoUpload, onChange: (e2) => setAutoUpload(e2.target.checked) }),
+        "Auto-upload to Collibra when validation passes"
+      ] }),
+      autoUpload && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: dryRunUpload, onChange: (e2) => setDryRunUpload(e2.target.checked) }),
+        "Dry-run upload check only"
+      ] })
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "autonomous-note", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: title }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: mode === "prompt" ? "The agent starts from the prompt, searches RAG, designs BPMN/forms/Groovy, compiles, tests, repairs and exports." : "The agent uses the BPMN currently on the canvas, including imported packages, and repairs/tests/exports it autonomously." })
@@ -49269,8 +49313,243 @@ function AutonomousAgentModal({
     ] })
   ] }) });
 }
+function CollibraDeployModal({
+  open: open3,
+  onClose,
+  getBpmnXml,
+  appModel,
+  forms,
+  packageName,
+  modelId,
+  onDeployed,
+  addConsole
+}) {
+  var _a, _b;
+  const [baseUrl, setBaseUrl] = reactExports.useState("");
+  const [authType, setAuthType] = reactExports.useState("basic");
+  const [username, setUsername] = reactExports.useState("");
+  const [password, setPassword] = reactExports.useState("");
+  const [apiToken, setApiToken] = reactExports.useState("");
+  const [verifySsl, setVerifySsl] = reactExports.useState(true);
+  const [autoAutocorrect, setAutoAutocorrect] = reactExports.useState(true);
+  const [autoEnable, setAutoEnable] = reactExports.useState(true);
+  const [dryRun, setDryRun] = reactExports.useState(false);
+  const [configVarsText, setConfigVarsText] = reactExports.useState("{}");
+  const [serverConfig, setServerConfig] = reactExports.useState(null);
+  const [busy, setBusy] = reactExports.useState(false);
+  const [statusResult, setStatusResult] = reactExports.useState(null);
+  reactExports.useEffect(() => {
+    if (!open3) return;
+    getCollibraConfig().then((cfg) => {
+      setServerConfig(cfg);
+      if (cfg.baseUrl && !baseUrl) setBaseUrl(cfg.baseUrl);
+      if (cfg.authType) setAuthType(cfg.authType);
+      if (typeof cfg.verifySsl === "boolean") setVerifySsl(cfg.verifySsl);
+      if (typeof cfg.autoEnable === "boolean") setAutoEnable(cfg.autoEnable);
+      if (typeof cfg.autoAutocorrectBeforeUpload === "boolean") setAutoAutocorrect(cfg.autoAutocorrectBeforeUpload);
+    }).catch(() => {
+    });
+  }, [open3]);
+  if (!open3) return null;
+  function buildCollibraOverride() {
+    const ov = { authType, verifySsl };
+    if (baseUrl.trim()) ov.baseUrl = baseUrl.trim();
+    if (authType === "bearer") {
+      if (apiToken.trim()) ov.apiToken = apiToken.trim();
+    } else {
+      if (username.trim()) ov.username = username.trim();
+      if (password.trim()) ov.password = password.trim();
+    }
+    return ov;
+  }
+  async function handleTestConnection() {
+    setBusy(true);
+    setStatusResult(null);
+    try {
+      const res = await testCollibraConnection({ collibra: buildCollibraOverride() });
+      setStatusResult({ ok: true, title: "Collibra Connection Verified", detail: res });
+      addConsole == null ? void 0 : addConsole({ level: "success", message: `Connected to Collibra: ${res.baseUrl}`, detail: res });
+    } catch (err) {
+      setStatusResult({ ok: false, title: "Connection Failed", error: err.message });
+      addConsole == null ? void 0 : addConsole({ level: "error", message: "Collibra connection test failed", detail: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleValidateOnly() {
+    setBusy(true);
+    setStatusResult(null);
+    try {
+      const bpmnXml = await getBpmnXml();
+      const res = await validateCollibraUpload({
+        bpmnXml,
+        appModel,
+        forms,
+        packageName: packageName || "collibra-workflow.zip"
+      });
+      setStatusResult({
+        ok: Boolean(res.ready),
+        title: res.ready ? "Ready for Collibra Upload" : "Collibra Readiness Issues Found",
+        detail: res,
+        error: res.ready ? "" : (res.blocking_issues || []).join("; ")
+      });
+      addConsole == null ? void 0 : addConsole({
+        level: res.ready ? "success" : "error",
+        message: `Collibra upload readiness: ${res.ready ? "READY" : "BLOCKED"} (${res.process_id || "workflow"})`,
+        detail: res
+      });
+    } catch (err) {
+      setStatusResult({ ok: false, title: "Validation Error", error: err.message });
+      addConsole == null ? void 0 : addConsole({ level: "error", message: "Collibra validation failed", detail: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleDeploy() {
+    setBusy(true);
+    setStatusResult(null);
+    try {
+      let configurationVariables = {};
+      if (configVarsText.trim()) {
+        configurationVariables = JSON.parse(configVarsText);
+      }
+      const bpmnXml = await getBpmnXml();
+      const res = await deployToCollibra({
+        bpmnXml,
+        appModel,
+        forms,
+        packageName: packageName || "collibra-workflow.zip",
+        modelId,
+        autoAutocorrect,
+        enable: autoEnable,
+        dryRun,
+        configurationVariables: Object.keys(configurationVariables).length ? configurationVariables : void 0,
+        collibra: buildCollibraOverride()
+      });
+      setStatusResult({
+        ok: Boolean(res.ok),
+        title: res.ok ? dryRun ? "Dry-Run Passed (Ready to Upload)" : "Uploaded to Collibra" : "Upload Failed",
+        message: res.message,
+        detail: res,
+        error: res.ok ? "" : res.message
+      });
+      await (onDeployed == null ? void 0 : onDeployed(res));
+      addConsole == null ? void 0 : addConsole({
+        level: res.ok ? "success" : "error",
+        message: res.message || `Collibra upload ${res.status}`,
+        detail: res
+      });
+    } catch (err) {
+      setStatusResult({ ok: false, title: "Upload Error", error: err.message });
+      addConsole == null ? void 0 : addConsole({ level: "error", message: "Collibra upload failed", detail: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "autonomous-overlay", role: "dialog", "aria-modal": "true", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "autonomous-modal", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("b", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(CloudUpload, { size: 18 }),
+          " Auto-Upload Workflow to Collibra"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Validates API v2 BPMN, Collibra forms & Groovy, autocorrects issues, deploys child workflows first, then uploads via Core REST API v2." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onClose, "aria-label": "Close Collibra upload modal", children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 17 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "form-grid-two", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Collibra Base URL",
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            value: baseUrl,
+            onChange: (e2) => setBaseUrl(e2.target.value),
+            placeholder: "https://your-tenant.collibra.com"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Authentication",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: authType, onChange: (e2) => setAuthType(e2.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "basic", children: "Basic Auth (Username / Password)" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "bearer", children: "Bearer API Token" })
+        ] })
+      ] }),
+      authType === "basic" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Username",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: username, onChange: (e2) => setUsername(e2.target.value), placeholder: "collibra-admin (or env COLLIBRA_USERNAME)" })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Password",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "password", value: password, onChange: (e2) => setPassword(e2.target.value), placeholder: "Leave blank to use COLLIBRA_PASSWORD env" })
+        ] })
+      ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Bearer Token",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "password", value: apiToken, onChange: (e2) => setApiToken(e2.target.value), placeholder: "Leave blank to use COLLIBRA_API_TOKEN env" })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "form-grid-two", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: autoAutocorrect, onChange: (e2) => setAutoAutocorrect(e2.target.checked) }),
+        "Autocorrect BPMN/Groovy/Forms before upload"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: autoEnable, onChange: (e2) => setAutoEnable(e2.target.checked) }),
+        "Auto-enable workflow definition in Collibra"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: dryRun, onChange: (e2) => setDryRun(e2.target.checked) }),
+        "Dry-run only (validate & preview without uploading)"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { flexDirection: "row", alignItems: "center", gap: "8px" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: verifySsl, onChange: (e2) => setVerifySsl(e2.target.checked) }),
+        "Verify TLS certificate"
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      "Configuration Variable Overrides (JSON sent to PATCH /rest/2.0/workflowDefinitions/{id})",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { value: configVarsText, onChange: (e2) => setConfigVarsText(e2.target.value), rows: 3 })
+    ] }),
+    serverConfig && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "autonomous-note", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "Server Collibra Config" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: serverConfig.configured ? `Configured via config/env for ${serverConfig.baseUrl} (${serverConfig.authType}).` : `Not preconfigured in server env (${serverConfig.passwordEnv} / ${serverConfig.apiTokenEnv}); enter credentials above or run Dry-Run.` })
+    ] }),
+    statusResult && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `autonomous-result ${statusResult.ok ? "success" : "error"}`, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("b", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 14 }),
+        " ",
+        statusResult.title
+      ] }),
+      statusResult.message && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: statusResult.message }),
+      statusResult.error && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: statusResult.error }),
+      ((_b = (_a = statusResult.detail) == null ? void 0 : _a.primary) == null ? void 0 : _b.workflow_definition_id) && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Definition ID: ",
+        statusResult.detail.primary.workflow_definition_id,
+        statusResult.detail.primary.collibra_url ? ` | ${statusResult.detail.primary.collibra_url}` : ""
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("footer", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onClose, children: "Close" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: handleValidateOnly, disabled: busy, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 15 }),
+        " Validate Readiness"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: handleTestConnection, disabled: busy, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Plug, { size: 15 }),
+        " Test Connection"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button", onClick: handleDeploy, disabled: busy, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(CloudUpload, { size: 16 }),
+        " ",
+        busy ? "Processing..." : dryRun ? "Run Dry-Run Check" : "Auto-Upload to Collibra"
+      ] })
+    ] })
+  ] }) });
+}
 const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://collibra.com/workflow-agent">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1" targetNamespace="http://www.collibra.com/apiv2">
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Collibra" name="Collibra Governance Workflow" processRef="Process_1" />
   </bpmn:collaboration>
@@ -49278,23 +49557,25 @@ const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
     <bpmn:laneSet id="LaneSet_1">
       <bpmn:lane id="Lane_Requester" name="Requester"><bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef><bpmn:flowNodeRef>UserTask_RequestForm</bpmn:flowNodeRef></bpmn:lane>
       <bpmn:lane id="Lane_Steward" name="Data Steward"><bpmn:flowNodeRef>UserTask_Review</bpmn:flowNodeRef><bpmn:flowNodeRef>Gateway_Approved</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_Rejected</bpmn:flowNodeRef></bpmn:lane>
-      <bpmn:lane id="Lane_System" name="Collibra Automation"><bpmn:flowNodeRef>ServiceTask_UpdateAsset</bpmn:flowNodeRef><bpmn:flowNodeRef>SendTask_Notify</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_1</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="Lane_System" name="Collibra Automation"><bpmn:flowNodeRef>ScriptTask_UpdateAsset</bpmn:flowNodeRef><bpmn:flowNodeRef>ScriptTask_Notify</bpmn:flowNodeRef><bpmn:flowNodeRef>EndEvent_1</bpmn:flowNodeRef></bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="StartEvent_1" name="Start"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
-    <bpmn:userTask id="UserTask_RequestForm" name="Requester Form"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:userTask>
-    <bpmn:userTask id="UserTask_Review" name="Steward Review"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:userTask>
-    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?"><bpmn:incoming>Flow_3</bpmn:incoming><bpmn:outgoing>Flow_4</bpmn:outgoing><bpmn:outgoing>Flow_Reject</bpmn:outgoing></bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="ServiceTask_UpdateAsset" name="Update Collibra Asset"><bpmn:incoming>Flow_4</bpmn:incoming><bpmn:outgoing>Flow_5</bpmn:outgoing></bpmn:serviceTask>
-    <bpmn:sendTask id="SendTask_Notify" name="Notify Requester"><bpmn:incoming>Flow_5</bpmn:incoming><bpmn:outgoing>Flow_6</bpmn:outgoing></bpmn:sendTask>
+    <bpmn:startEvent id="StartEvent_1" name="Start" flowable:initiator="startUser" flowable:formFieldValidation="false"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="UserTask_RequestForm" name="Requester Form" flowable:candidateUsers="{user(\${startUser})}" flowable:formFieldValidation="false"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:userTask>
+    <bpmn:userTask id="UserTask_Review" name="Steward Review" flowable:candidateUsers="{role(Data Steward)}" flowable:formFieldValidation="false"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?" default="Flow_Reject"><bpmn:incoming>Flow_3</bpmn:incoming><bpmn:outgoing>Flow_4</bpmn:outgoing><bpmn:outgoing>Flow_Reject</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:scriptTask id="ScriptTask_UpdateAsset" name="Update Collibra Asset" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:incoming>Flow_4</bpmn:incoming><bpmn:outgoing>Flow_5</bpmn:outgoing><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable('assetUpdated', true)]]></bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="ScriptTask_Notify" name="Notify Requester" scriptFormat="groovy" flowable:autoStoreVariables="false"><bpmn:incoming>Flow_5</bpmn:incoming><bpmn:outgoing>Flow_6</bpmn:outgoing><bpmn:script><![CDATA[// #importFile NONE
+execution.setVariable('notificationSent', true)]]></bpmn:script></bpmn:scriptTask>
     <bpmn:endEvent id="EndEvent_1" name="Done"><bpmn:incoming>Flow_6</bpmn:incoming></bpmn:endEvent>
     <bpmn:endEvent id="EndEvent_Rejected" name="Rejected"><bpmn:incoming>Flow_Reject</bpmn:incoming></bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="UserTask_RequestForm" />
     <bpmn:sequenceFlow id="Flow_2" sourceRef="UserTask_RequestForm" targetRef="UserTask_Review" />
     <bpmn:sequenceFlow id="Flow_3" sourceRef="UserTask_Review" targetRef="Gateway_Approved" />
-    <bpmn:sequenceFlow id="Flow_4" name="Approved" sourceRef="Gateway_Approved" targetRef="ServiceTask_UpdateAsset" />
+    <bpmn:sequenceFlow id="Flow_4" name="Approved" sourceRef="Gateway_Approved" targetRef="ScriptTask_UpdateAsset"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[\${approvalDecision == 'approve'}]]></bpmn:conditionExpression></bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_Reject" name="Rejected" sourceRef="Gateway_Approved" targetRef="EndEvent_Rejected" />
-    <bpmn:sequenceFlow id="Flow_5" sourceRef="ServiceTask_UpdateAsset" targetRef="SendTask_Notify" />
-    <bpmn:sequenceFlow id="Flow_6" sourceRef="SendTask_Notify" targetRef="EndEvent_1" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="ScriptTask_UpdateAsset" targetRef="ScriptTask_Notify" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="ScriptTask_Notify" targetRef="EndEvent_1" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
@@ -49306,8 +49587,8 @@ const STARTER_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
       <bpmndi:BPMNShape id="UserTask_RequestForm_di" bpmnElement="UserTask_RequestForm"><dc:Bounds x="300" y="95" width="150" height="80" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="UserTask_Review_di" bpmnElement="UserTask_Review"><dc:Bounds x="300" y="255" width="150" height="80" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_Approved_di" bpmnElement="Gateway_Approved" isMarkerVisible="true"><dc:Bounds x="560" y="270" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ServiceTask_UpdateAsset_di" bpmnElement="ServiceTask_UpdateAsset"><dc:Bounds x="740" y="440" width="180" height="82" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="SendTask_Notify_di" bpmnElement="SendTask_Notify"><dc:Bounds x="990" y="440" width="150" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ScriptTask_UpdateAsset_di" bpmnElement="ScriptTask_UpdateAsset"><dc:Bounds x="740" y="440" width="180" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ScriptTask_Notify_di" bpmnElement="ScriptTask_Notify"><dc:Bounds x="990" y="440" width="150" height="82" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1"><dc:Bounds x="1230" y="463" width="36" height="36" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Rejected_di" bpmnElement="EndEvent_Rejected"><dc:Bounds x="760" y="277" width="36" height="36" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1"><di:waypoint x="226" y="135" /><di:waypoint x="300" y="135" /></bpmndi:BPMNEdge>
@@ -49333,6 +49614,7 @@ function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms }) {
   const [rightTab, setRightTab] = reactExports.useState("properties");
   const [hideHandles, setHideHandles] = reactExports.useState(true);
   const [autonomousOpen, setAutonomousOpen] = reactExports.useState(false);
+  const [deployOpen, setDeployOpen] = reactExports.useState(false);
   const [models, setModels] = reactExports.useState([]);
   const [activeModelId, setActiveModelId] = reactExports.useState("");
   const [modelNotice, setModelNotice] = reactExports.useState(null);
@@ -49701,6 +49983,10 @@ function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms }) {
           /* @__PURE__ */ jsxRuntimeExports.jsx(FileText, { size: 16 }),
           " Docs"
         ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: () => setDeployOpen(true), className: "accent-button", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(CloudUpload, { size: 16 }),
+          " Upload to Collibra"
+        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: doExport, className: "primary-button", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { size: 16 }),
           " Export ZIP"
@@ -49789,6 +50075,20 @@ function BpmnAgentCanvas({ appModel, setAppModel, forms, setForms }) {
         modelId: activeModelId
       }
     ),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      CollibraDeployModal,
+      {
+        open: deployOpen,
+        onClose: () => setDeployOpen(false),
+        getBpmnXml,
+        appModel,
+        forms,
+        packageName,
+        modelId: activeModelId,
+        onDeployed: onAutonomousResult,
+        addConsole
+      }
+    ),
     /* @__PURE__ */ jsxRuntimeExports.jsx("footer", { className: "app-footer", children: "karthik.v" })
   ] });
 }
@@ -49825,9 +50125,19 @@ function timestampSuffix() {
 function withTimestampName(name2) {
   const fallback = "generated-collibra-workflow.zip";
   const rawName = String(name2 || fallback).trim() || fallback;
-  const stem = rawName.replace(/\.zip$/i, "");
-  if (stem.includes("_with_timestamp_")) return `${stem}.zip`;
-  return `${stem}_with_timestamp_${timestampSuffix()}.zip`;
+  const stem = rawName.replace(/\.zip$/i, "").replace(/_with_timestamp_\d{8}_\d{6}.*$/i, "").replace(/_\d{8}_\d{6}.*$/i, "");
+  const suffix = `_${timestampSuffix()}`;
+  return `${compactNamePart(stem || "workflow", 62 - suffix.length)}${suffix}.zip`;
+}
+function compactNamePart(value, maxLength = 36) {
+  const safe = String(value).replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "workflow";
+  if (safe.length <= maxLength) return safe;
+  let hash = 0;
+  for (let index2 = 0; index2 < safe.length; index2 += 1) {
+    hash = (hash << 5) - hash + safe.charCodeAt(index2) | 0;
+  }
+  const digest = Math.abs(hash).toString(16).slice(0, 6).padStart(6, "0");
+  return `${safe.slice(0, Math.max(8, maxLength - 7)).replace(/[._-]+$/g, "")}_${digest}`;
 }
 function isConnectableFlowNode(element) {
   var _a, _b;

@@ -7,10 +7,10 @@
 models:
   chat_model: "gpt-5-4-2026-03-05"
   embedding_model: "text-embedding-3-large"
-  # Paste the enterprise AI gateway key here once on your private/server copy.
-  # The same key is reused for every enabled model profile below.
-  # If blank, launch scripts prompt once for AI_GATEWAY_API_KEY.
-  api_key: "sk-proj-0xX6oJ_abkQXBMIsCyDJCIUtkXWTmsl2X5bOT3BlbkFJS0i5Qkt_7uYr9FECApe1WHAr1m5PqHcLMTf6mCt_QBJlV4DTVWOQWiPYevcitbqfHCrnGUtYsA"
+  # Paste the enterprise AI gateway key here once on your private/server copy,
+  # or leave blank and set AI_GATEWAY_API_KEY / OPENAI_API_KEY in your environment.
+  # Never commit real API keys into Git.
+  api_key: ""
   # This gateway screenshot only showed chat/completions. Keep local hashing
   # embeddings unless a tenant-approved embeddings endpoint is added.
   embedding_provider: "hashing"
@@ -146,6 +146,23 @@ collibra:
       - "responsibility"
       - "steward"
       - "owner"
+  instance:
+    # Target Collibra environment for direct workflow auto-upload via Core REST API v2:
+    # POST /rest/2.0/workflowDefinitions and PATCH /rest/2.0/workflowDefinitions/{id}
+    base_url: "" # e.g. "https://your-tenant.collibra.com" or set COLLIBRA_BASE_URL
+    username: "" # or set COLLIBRA_USERNAME
+    password: "" # leave blank in Git; set COLLIBRA_PASSWORD env var
+    password_env: "COLLIBRA_PASSWORD"
+    api_token: "" # leave blank in Git; set COLLIBRA_API_TOKEN env var when auth_type is bearer
+    api_token_env: "COLLIBRA_API_TOKEN"
+    auth_type: "basic" # "basic" or "bearer"
+    verify_ssl: true
+    timeout_seconds: 60
+    auto_upload: false
+    auto_enable: true
+    auto_autocorrect_before_upload: true
+    max_upload_retries: 2
+    default_business_item_resource_type: ""
 
 quality:
   require_bpmn_start_and_end: true

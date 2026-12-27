@@ -1,6 +1,6 @@
 # Complex Data Product Access Governance
 
-Generated: 2026-05-17T03:55:39.043798+00:00
+Generated: 2026-12-27T15:59:57.548583+00:00
 
 This production-candidate scenario models a complex Collibra data product access workflow with multiple reroutes:
 

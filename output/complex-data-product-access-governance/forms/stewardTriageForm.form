@@ -1,82 +1,131 @@
 {
-  "description": "Data steward routing and completeness decision.",
-  "fields": [
-    {
-      "enabled": true,
-      "id": "triageDecision",
-      "label": "Triage decision",
-      "name": "Triage decision",
-      "readable": true,
-      "required": true,
-      "type": "dropdown",
-      "values": [
-        {
-          "label": "Approve",
-          "value": "approve"
-        },
-        {
-          "label": "Rework",
-          "value": "rework"
-        },
-        {
-          "label": "Reject",
-          "value": "reject"
-        }
-      ],
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "triageNotes",
-      "label": "Triage notes",
-      "name": "Triage notes",
-      "readable": true,
-      "required": true,
-      "type": "multiLineText",
-      "visible": true,
-      "writable": true
-    },
-    {
-      "enabled": true,
-      "id": "riskRating",
-      "label": "Confirmed risk rating",
-      "name": "Confirmed risk rating",
-      "readable": true,
-      "required": true,
-      "type": "dropdown",
-      "values": [
-        {
-          "label": "Standard",
-          "value": "standard"
-        },
-        {
-          "label": "High",
-          "value": "high"
-        },
-        {
-          "label": "Restricted",
-          "value": "restricted"
-        }
-      ],
-      "visible": true,
-      "writable": true
-    }
-  ],
-  "key": "stewardTriageForm",
   "metadata": {
     "description": "Data steward routing and completeness decision.",
+    "flowableDesignVersion": 3110,
     "key": "stewardTriageForm",
     "modelType": "form",
     "name": "Steward Triage",
-    "version": "1.0.0"
+    "palette": "flowable-core-form-palette",
+    "version": "1"
   },
-  "name": "Steward Triage",
   "outcomes": [
     {
+      "enabled": "",
+      "ignorePayload": false,
+      "ignoreValidation": false,
       "label": "Route",
+      "navigationUrl": "",
       "primary": true,
-      "value": "route"
+      "value": "route",
+      "visible": ""
+    }
+  ],
+  "rows": [
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Approve",
+                "value": "approve"
+              },
+              {
+                "text": "Rework",
+                "value": "rework"
+              },
+              {
+                "text": "Reject",
+                "value": "reject"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "triageDecision",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Triage decision",
+          "size": 12,
+          "type": "select",
+          "value": "{{triageDecision}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-multiline-text",
+            "stencilSuperIds": [
+              "cloud-multiline-text",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "id": "triageNotes",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Triage notes",
+          "size": 12,
+          "type": "multilineText",
+          "value": "{{triageNotes}}",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "cols": [
+        {
+          "designInfo": {
+            "stencilId": "cloud-single-select",
+            "stencilSuperIds": [
+              "cloud-single-select",
+              "Component"
+            ]
+          },
+          "enabled": true,
+          "extraSettings": {
+            "dataSource": "Static",
+            "enableAutocomplete": false,
+            "items": [
+              {
+                "text": "Standard",
+                "value": "standard"
+              },
+              {
+                "text": "High",
+                "value": "high"
+              },
+              {
+                "text": "Restricted",
+                "value": "restricted"
+              }
+            ],
+            "preselectAll": false,
+            "tagsEnabled": false
+          },
+          "id": "riskRating",
+          "ignore": false,
+          "isRequired": true,
+          "label": "Confirmed risk rating",
+          "size": 12,
+          "type": "select",
+          "value": "{{riskRating}}",
+          "visible": true
+        }
+      ]
     }
   ]
 }

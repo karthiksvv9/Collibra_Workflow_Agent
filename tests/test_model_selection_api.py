@@ -14,6 +14,7 @@ def test_model_selection_rejects_unknown_model_id() -> None:
 
 
 def test_model_selection_validates_provider_before_switching(monkeypatch) -> None:
+    monkeypatch.setenv("CLAUDE_API_KEY", "sk-test-secret")
     client = TestClient(api_server.app)
     previous_model_id = api_server.active_model_id
 

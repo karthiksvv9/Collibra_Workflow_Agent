@@ -1,6 +1,6 @@
-import java.util.UUID
+// #importFile NONE
 
-String requestId = (execution.getVariable('requestId') ?: UUID.randomUUID().toString()) as String
+String requestId = (execution.getVariable('requestId') ?: java.util.UUID.randomUUID().toString()) as String
 String requester = (execution.getVariable('requesterId') ?: execution.getVariable('initiator') ?: 'unknown-requester') as String
 String assetId = (execution.getVariable('assetId') ?: '') as String
 String purpose = (execution.getVariable('businessPurpose') ?: '') as String
